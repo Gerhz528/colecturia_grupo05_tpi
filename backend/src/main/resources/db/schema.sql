@@ -1,0 +1,132 @@
+-- ============================================
+-- 1. USUARIOS Y ROLES
+-- ============================================
+CREATE TABLE IF NOT EXISTS usuario (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    username        VARCHAR(100) UNIQUE NOT NULL,
+    email           VARCHAR(150) UNIQUE NOT NULL,
+    activo          BOOLEAN DEFAULT TRUE,
+    creado_en       TIMESTAMP DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS rol (
+    id              SERIAL PRIMARY KEY,
+    nombre          VARCHAR(50) UNIQUE NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS usuario_rol (
+    usuario_id      UUID REFERENCES usuario(id) ON DELETE CASCADE,
+    rol_id          INT REFERENCES rol(id) ON DELETE CASCADE,
+    PRIMARY KEY (usuario_id, rol_id)
+);
+
+-- ============================================
+-- 2. PERSONAS
+-- ============================================
+CREATE TABLE IF NOT EXISTS persona (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    carnet          VARCHAR(20) UNIQUE NOT NULL,
+    nombre          VARCHAR(150) NOT NULL,
+    calidad         VARCHAR(30) NOT NULL,
+    activo          BOOLEAN DEFAULT TRUE
+);
+
+-- ============================================
+-- 3. ARANCELES Y TARIFAS
+-- ============================================
+CREATE TABLE IF NOT EXISTS arancel (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    nombre          VARCHAR(100) NOT NULL,
+    descripcion     TEXT,
+    activo          BOOLEAN DEFAULT TRUE
+);
+
+CREATE TABLE IF NOT EXISTS tarifa (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    arancel_id      UUID REFERENCES arancel(id),
+    monto           NUMERIC(10,2) NOT NULL,
+    vigente_desde   DATE NOT NULL,
+    vigente_hasta   DATE,
+    calidad         VARCHAR(30)
+);
+
+-- ============================================
+-- 4. CICLO ACADÉMICO Y OBLIGACIONES
+-- ============================================
+CREATE TABLE IF NOT EXISTS ciclo_academico (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    nombre          VARCHAR(50) NOT NULL,
+    fecha_inicio    DATE NOT NULL,
+    fecha_fin       DATE NOT NULL,
+    activo          BOOLEAN DEFAULT TRUE
+);
+
+CREATE TABLE IF NOT EXISTS obligacion (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    persona_id      UUID REFERENCES persona(id),
+    arancel_id      UUID REFERENCES arancel(id),
+    monto           NUMERIC(10,2) NOT NULL,
+    estado          VARCHAR(20) DEFAULT 'PENDIENTE',
+    fecha_emision   TIMESTAMP DEFAULT NOW(),
+    fecha_vencimiento DATE
+);
+
+-- ============================================
+-- 5. CAJA Y TURNOS
+-- ============================================
+CREATE TABLE IF NOT EXISTS turno_caja (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    caja            VARCHAR(20) NOT NULL,
+    fecha           DATE NOT NULL,
+    estado          VARCHAR(20) DEFAULT 'ABIERTO',
+    abierto_por     UUID REFERENCES usuario(id),
+    cerrado_en      TIMESTAMP,
+    UNIQUE (caja, fecha)
+);
+
+-- ============================================
+-- 6. COBROS Y DETALLES
+-- ============================================
+CREATE TABLE IF NOT EXISTS cobro (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    codigo_qr       UUID UNIQUE DEFAULT gen_random_uuid(),
+    persona_id      UUID REFERENCES persona(id),
+    turno_caja_id   UUID REFERENCES turno_caja(id),
+    medio_pago      VARCHAR(20) NOT NULL,
+    total           NUMERIC(10,2) NOT NULL,
+    fecha_cobro     TIMESTAMP DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS detalle_cobro (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    cobro_id        UUID REFERENCES cobro(id) ON DELETE CASCADE,
+    obligacion_id   UUID REFERENCES obligacion(id),
+    monto           NUMERIC(10,2) NOT NULL,
+    vigente         BOOLEAN DEFAULT TRUE
+);
+
+-- Índice único parcial
+CREATE UNIQUE INDEX IF NOT EXISTS uq_detalle_activo
+    ON detalle_cobro (obligacion_id)
+    WHERE vigente = TRUE;
+
+-- ============================================
+-- 7. NOTIFICACIONES Y AUDITORÍA
+-- ============================================
+CREATE TABLE IF NOT EXISTS notificacion (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    persona_id      UUID REFERENCES persona(id),
+    tipo            VARCHAR(50) NOT NULL,
+    mensaje         TEXT,
+    enviada_en      TIMESTAMP DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS evento_auditoria (
+    id              BIGSERIAL PRIMARY KEY,
+    usuario_id      UUID REFERENCES usuario(id),
+    accion          VARCHAR(100) NOT NULL,
+    entidad         VARCHAR(50),
+    entidad_id      UUID,
+    detalle         JSONB,
+    creado_en       TIMESTAMP DEFAULT NOW()
+);
