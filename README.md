@@ -1,5 +1,4 @@
 
-```markdown
 # Proyecto PPI115 - Aplicación Web Progresiva Resiliente (Grupo 05)
 
 Repositorio monorepo para la asignatura **Programación para Internet (PPI115) - Ciclo II-2026**, Universidad de El Salvador.
@@ -54,7 +53,7 @@ proyecto-ppi115/
 * `spring-boot-starter-actuator`
 
 
-* **Ajuste Temporal de Desarrollo Local:** Para permitir la ejecución y pruebas del servidor sin levantar aún los contenedores de Docker, las dependencias de `spring-boot-starter-data-jpa`, `postgresql`, `spring-boot-starter-data-redis` y `spring-session-data-redis` se encuentran temporalmente comentadas en `backend/pom.xml`.
+* **Persistencia local:** Las dependencias de Spring Data JPA y PostgreSQL están activas. El backend crea las tablas mediante `backend/src/main/resources/db/schema.sql`. La integración de Redis queda pendiente.
 
 ---
 
@@ -62,15 +61,19 @@ proyecto-ppi115/
 
 ### Requisitos previos
 
-* Java JDK (17 o superior) y Maven
+* Java JDK 21 y `JAVA_HOME` configurado; Maven Wrapper incluido en el backend
+* PostgreSQL y la base de datos `colecturia_db`
 * Node.js (versión LTS) y npm
 * IntelliJ IDEA
 
 ### Levantar el Backend
 
-1. Abrir el proyecto en IntelliJ IDEA y verificar que Maven haya sincronizado el `pom.xml`.
-2. Ejecutar la clase principal `BackendApplication.java` (`Shift + F10`).
-3. Verificar en navegador: `http://localhost:8080` (muestra el formulario de login por defecto de Spring Security; la contraseña temporal se imprime en la consola al arrancar).
+1. Desde una terminal PowerShell en la raíz del proyecto, ejecutar `.\backend\run-local.ps1`.
+2. Introducir la contraseña local de PostgreSQL cuando la terminal la solicite.
+3. Esperar `Started BackendApplication` y actualizar las tablas en pgAdmin.
+4. La API escucha en `http://localhost:8081` y valida access tokens de Keycloak. Sin token, las rutas protegidas devuelven 401 en JSON.
+
+Consulta [la guía del backend](backend/README.md) para configurar otro usuario, ejecutar desde el IDE o verificar la compilación.
 
 ### Levantar el Frontend
 
@@ -91,7 +94,8 @@ npm run dev
 
 * [ ] Configurar CORS, JWT y validación 2FA (TOTP con Google Authenticator) en Spring Security.
 * [ ] Implementar endpoint de prueba protegido y servicio externo con `WebClient` + `Resilience4j` (Circuit Breaker).
-* [ ] Descomentar dependencias de PostgreSQL y Redis en `pom.xml`.
+* [x] Activar PostgreSQL y los scripts iniciales de tablas.
+* [ ] Integrar Redis para sesiones compartidas.
 * [ ] Crear `Dockerfile` (backend/frontend), `nginx.conf` (SSL/TLS y balanceo de carga) y `docker-compose.yml` para orquestar los 3 nodos.
 * [ ] Agregar íconos PNG (`192x192` y `512x512`) en `frontend/public/` para habilitar la instalación de la PWA.
 
