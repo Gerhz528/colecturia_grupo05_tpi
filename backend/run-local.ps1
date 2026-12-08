@@ -36,8 +36,6 @@ try {
 
     Write-Host 'Iniciando backend en http://localhost:8081. Para detenerlo: Ctrl+C.'
     Write-Host 'Spring ejecutara db/schema.sql para crear las tablas que falten.'
-    Write-Host 'La API requiere un access token de Keycloak para acceder a sus rutas protegidas.'
-    Write-Host 'Configura IDP_ISSUER_URI e IDP_AUDIENCE para conectar con el proveedor del equipo.'
     & .\mvnw.cmd 'spring-boot:run'
     if ($LASTEXITCODE -ne 0) {
         throw "El backend termino con codigo $LASTEXITCODE. Revisa el error anterior."

@@ -71,7 +71,7 @@ proyecto-ppi115/
 1. Desde una terminal PowerShell en la raíz del proyecto, ejecutar `.\backend\run-local.ps1`.
 2. Introducir la contraseña local de PostgreSQL cuando la terminal la solicite.
 3. Esperar `Started BackendApplication` y actualizar las tablas en pgAdmin.
-4. La API escucha en `http://localhost:8081` y valida access tokens de Keycloak. Sin token, las rutas protegidas devuelven 401 en JSON.
+4. Verificar en navegador: `http://localhost:8081` (formulario predeterminado de Spring Security de la base original).
 
 Consulta [la guía del backend](backend/README.md) para configurar otro usuario, ejecutar desde el IDE o verificar la compilación.
 
