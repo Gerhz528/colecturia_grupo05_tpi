@@ -1,6 +1,6 @@
 import { AuthProvider, useAuth } from 'react-oidc-context'
 import { InMemoryWebStorage, WebStorageStateStore } from 'oidc-client-ts'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 const authority = import.meta.env.VITE_OIDC_AUTHORITY
 const clientId = import.meta.env.VITE_OIDC_CLIENT_ID
@@ -8,105 +8,106 @@ const userStore = new WebStorageStateStore({ store: new InMemoryWebStorage() })
 
 function BotonDeAcceso() {
     const auth = useAuth()
+    const token = auth.isAuthenticated ? auth.user?.access_token : null
+    const [consulta, setConsulta] = useState(null)
 
-    /*
-    * /////////////////////////////////////////////////////////////////////
-    * SE HIZO UN CAMBIO PARA AUNTENTICAR EL TOKEN HACIA EL BACKEND
-    * //////////////////////////////////////////////////////////////////////
-    * */
-    const [resultadoApi, setResultadoApi] = useState('')
+    useEffect(() => {
+        if (!token) return
 
+        const controlador = new AbortController()
 
+        async function cargarPerfil() {
+            try {
+                const respuesta = await fetch('/api/v1/sesion/me', {
+                    headers: { Authorization: `Bearer ${token}` },
+                    signal: controlador.signal,
+                    cache: 'no-store',
+                })
 
-    /*
-    * /////////////////////////////////////////////////////////////////////
-    * SE HIZO UN CAMBIO PARA VALIDAR QUE USUARIO ENTRA Y CUAL NO
-    * //////////////////////////////////////////////////////////////////////
-    * */
-    async function comprobarApi() {
-        setResultadoApi('Consultando los permisos…')
+                if (!respuesta.ok) {
+                    throw new Error(`No se pudo cargar el perfil (HTTP ${respuesta.status}).`)
+                }
 
-        const headers = {
-            Authorization: `Bearer ${auth.user.access_token}`,
+                const perfil = await respuesta.json()
+
+                if (!Array.isArray(perfil.roles)) {
+                    throw new Error('El perfil recibido no contiene la lista de roles.')
+                }
+
+                if (!controlador.signal.aborted) {
+                    setConsulta({ token, perfil })
+                }
+            } catch (error) {
+                if (!controlador.signal.aborted) {
+                    setConsulta({ token, error: error.message })
+                }
+            }
         }
 
-        try {
-            const perfil = await fetch('/api/v1/pruebas/perfil', { headers })
-
-            if (!perfil.ok) {
-                setResultadoApi(`No se pudo consultar el perfil. HTTP ${perfil.status}`)
-                return
-            }
-
-            const { rol } = await perfil.json()
-            const caja = await fetch('/api/v1/pruebas/caja', { headers })
-
-            if (caja.status === 403) {
-                setResultadoApi(`Tu rol es ${rol}. Acceso a caja denegado (403).`)
-                return
-            }
-
-            if (!caja.ok) {
-                setResultadoApi(`Tu rol es ${rol}. La consulta de caja devolvió HTTP ${caja.status}.`)
-                return
-            }
-
-            const { mensaje } = await caja.json()
-            setResultadoApi(`Tu rol es ${rol}. ${mensaje} (${caja.status}).`)
-        } catch {
-            setResultadoApi('No se pudo conectar con la API.')
-        }
-    }
-    /*
-    * /////////////////////////////////////////////////////////////////////
-    * SE HIZO UN CAMBIO PARA VALIDAR QUE USUARIO ENTRA Y CUAL NO HASTA ACÁ
-    * //////////////////////////////////////////////////////////////////////
-    * */
-
-
-
-
-    /*
-    * /////////////////////////////////////////////////////////////////////
-    * SE HIZO UN CAMBIO PARA AUNTENTICAR EL TOKEN HACIA EL BACKEND HASTA ACA
-    * //////////////////////////////////////////////////////////////////////
-    * */
+        cargarPerfil()
+        return () => controlador.abort()
+    }, [token])
 
     if (auth.isLoading) {
-        return <p>Comprobando sesión…</p>
+        return <p role="status">Comprobando sesión…</p>
     }
 
     if (auth.error) {
         return <p role="alert">Error al iniciar sesión: {auth.error.message}</p>
     }
 
-    /*
-    * /////////////////////////////////////////////////////////////////////
-    * SE HIZO UN CAMBIO PARA AUNTENTICAR EL TOKEN HACIA EL BACKEND
-    * //////////////////////////////////////////////////////////////////////
-    * */
-    if (auth.isAuthenticated) {
-        const perfil = auth.user.profile
-
+    if (!token) {
         return (
-            <div>
-                <p>Sesión iniciada como <strong>{perfil.name || perfil.preferred_username}</strong></p>
-                <button type="button" onClick={comprobarApi}>
-                    Comprobar acceso a la API
-                </button>
-                <p role="status">{resultadoApi}</p>
-            </div>
+            <button type="button" onClick={() => auth.signinRedirect()}>
+                Iniciar sesión
+            </button>
         )
     }
-    /*
-    * /////////////////////////////////////////////////////////////////////
-    * SE HIZO UN CAMBIO PARA AUNTENTICAR EL TOKEN HACIA EL BACKEND HASTA ACA
-    * //////////////////////////////////////////////////////////////////////
-    * */
+
+    if (consulta?.token !== token) {
+        return <p role="status">Cargando tu menú…</p>
+    }
+
+    if (consulta.error) {
+        return <p role="alert">{consulta.error}</p>
+    }
+
+    const { usuario, roles } = consulta.perfil
+    const nombre = auth.user.profile.name || usuario
+    const mostrarCaja = roles.includes('COLECTOR')
+    const mostrarMisPagos = roles.includes('MIEMBRO')
 
     return (
-        <button type="button" onClick={() => auth.signinRedirect()}>
-            Iniciar sesión
+        <section>
+            <p>Sesión iniciada como <strong>{nombre}</strong></p>
+            <h2>Menú de Colecturía</h2>
+
+            {mostrarCaja || mostrarMisPagos ? (
+                <ul>
+                    {mostrarCaja && <li>Caja</li>}
+                    {mostrarMisPagos && <li>Mis pagos y comprobantes</li>}
+                </ul>
+            ) : (
+                <p>Tu cuenta aún no tiene opciones de menú disponibles.</p>
+            )}
+        </section>
+    )
+}
+
+function BotonCerrarSesion() {
+    const auth = useAuth()
+
+    if (!auth.isAuthenticated) return null
+
+    const cerrando = auth.activeNavigator === 'signoutRedirect'
+
+    return (
+        <button
+            type="button"
+            disabled={cerrando}
+            onClick={() => auth.signoutRedirect()}
+        >
+            {cerrando ? 'Cerrando sesión…' : 'Cerrar sesión'}
         </button>
     )
 }
@@ -119,6 +120,7 @@ export default function AccesoColecturia() {
             authority={authority}
             client_id={clientId}
             redirect_uri={`${window.location.origin}/`}
+            post_logout_redirect_uri={`${window.location.origin}/`}
             response_type="code"
             scope="openid profile"
             userStore={userStore}
@@ -126,6 +128,7 @@ export default function AccesoColecturia() {
             onSigninCallback={() => window.history.replaceState({}, '', '/')}
         >
             <BotonDeAcceso />
+            <BotonCerrarSesion />
         </AuthProvider>
     )
 }

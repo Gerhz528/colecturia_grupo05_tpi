@@ -1,8 +1,9 @@
 package com.colecturia.backend;
 
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -13,35 +14,32 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@Profile("oidc & roles-prueba")
+@Profile("oidc")
 @RequestMapping("/api/v1/pruebas")
 public class AccesoPruebaController {
 
-    private final Map<String, String> rolesPorSujeto;
+    private final RolUsuarioService rolUsuarioService;
 
-    public AccesoPruebaController(
-            @Value("${PRUEBA_SUB_COLECTOR}") String sujetoColector,
-            @Value("${PRUEBA_SUB_MIEMBRO}") String sujetoMiembro) {
-        rolesPorSujeto = Map.of(
-                sujetoColector, "COLECTOR",
-                sujetoMiembro, "MIEMBRO"
-        );
+    public AccesoPruebaController(RolUsuarioService rolUsuarioService) {
+        this.rolUsuarioService = rolUsuarioService;
     }
+
 
     @GetMapping("/perfil")
     public Map<String, String> consultarPerfil(@AuthenticationPrincipal Jwt token) {
-        String rol = rolesPorSujeto.getOrDefault(token.getSubject(), "SIN_ASIGNAR");
+        List<String> roles = rolUsuarioService.consultarRoles(token);
+        String rol = roles.isEmpty() ? "SIN_ASIGNAR" : String.join(", ", roles);
         return Map.of("rol", rol);
     }
 
     @GetMapping("/caja")
     public Map<String, String> comprobarCaja(@AuthenticationPrincipal Jwt token) {
-        String rol = rolesPorSujeto.get(token.getSubject());
-
-        if (!"COLECTOR".equals(rol)) {
+        if (!rolUsuarioService.consultarRoles(token).contains("COLECTOR")) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
 
         return Map.of("mensaje", "Acceso a caja permitido");
     }
+
+
 }
