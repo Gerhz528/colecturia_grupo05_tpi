@@ -4,11 +4,16 @@ import com.colecturia.backend.dto.CobroRequest;
 import com.colecturia.backend.dto.ComprobanteResponse;
 import com.colecturia.backend.entity.*;
 import com.colecturia.backend.repository.*;
+import com.colecturia.backend.exception.CobroException;
+import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.Validator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 
@@ -19,60 +24,71 @@ public class CobroService {
     private final TurnoCajaRepository turnoCajaRepository;
     private final CobroRepository cobroRepository;
     private final DetalleCobroRepository detalleCobroRepository;
+    private final Validator validator;
 
     public CobroService(PersonaRepository personaRepository,
                         ObligacionRepository obligacionRepository,
                         TurnoCajaRepository turnoCajaRepository,
                         CobroRepository cobroRepository,
-                        DetalleCobroRepository detalleCobroRepository) {
+                        DetalleCobroRepository detalleCobroRepository,
+                        Validator validator) {
         this.personaRepository = personaRepository;
         this.obligacionRepository = obligacionRepository;
         this.turnoCajaRepository = turnoCajaRepository;
         this.cobroRepository = cobroRepository;
         this.detalleCobroRepository = detalleCobroRepository;
+        this.validator = validator;
     }
 
     @Transactional
     public ComprobanteResponse registrarCobro(CobroRequest request) {
+        validarSolicitud(request);
         // 1. Validar que el turno esté abierto
         TurnoCaja turno = turnoCajaRepository.findById(request.getTurnoCajaId())
-            .orElseThrow(() -> new RuntimeException("Turno de caja no encontrado"));
-        if (!"ABIERTO".equals(turno.getEstado())) {
-            throw new RuntimeException("El turno de caja no está abierto");
+            .orElseThrow(() -> CobroException.notFound("Turno de caja no encontrado"));
+        if (!"ABIERTO".equals(turno.getEstado()) || turno.getCerradoEn() != null) {
+            throw CobroException.conflict("El turno de caja no esta abierto");
         }
 
         // 2. Validar persona
         Persona persona = personaRepository.findById(request.getPersonaId())
-            .orElseThrow(() -> new RuntimeException("Persona no encontrada"));
-
-        // 3. Validar medio de pago y referencia
-        if (("CHEQUE".equals(request.getMedioPago()) || "TARJETA".equals(request.getMedioPago()))
-            && (request.getReferenciaPago() == null || request.getReferenciaPago().isBlank())) {
-            throw new RuntimeException("La referencia de pago es obligatoria para cheque o tarjeta");
+            .orElseThrow(() -> CobroException.notFound("Persona no encontrada"));
+        if (!Boolean.TRUE.equals(persona.getActivo())) {
+            throw CobroException.invalidEntity("La persona debe estar activa para registrar un cobro");
         }
 
         // 4. Obtener obligaciones y validar que pertenezcan a la persona y estén pendientes
         List<Obligacion> obligaciones = obligacionRepository.findAllById(request.getObligacionesIds());
         if (obligaciones.size() != request.getObligacionesIds().size()) {
-            throw new RuntimeException("Alguna obligación no existe");
+            throw CobroException.notFound("Alguna obligacion seleccionada no existe");
         }
         BigDecimal total = BigDecimal.ZERO;
         for (Obligacion o : obligaciones) {
-            if (!o.getPersona().getId().equals(persona.getId())) {
-                throw new RuntimeException("La obligación no pertenece a la persona");
+            if (o.getPersona() == null || !persona.getId().equals(o.getPersona().getId())) {
+                throw CobroException.invalidEntity("Todas las obligaciones deben pertenecer a la persona seleccionada");
             }
             if (!"PENDIENTE".equals(o.getEstado())) {
-                throw new RuntimeException("La obligación " + o.getId() + " no está pendiente");
+                throw CobroException.conflict("La obligacion " + o.getId() + " no esta pendiente");
+            }
+            if (o.getMonto() == null || o.getMonto().signum() <= 0
+                    || o.getMonto().stripTrailingZeros().scale() > 2) {
+                throw CobroException.invalidEntity("Las obligaciones deben tener un monto positivo con hasta dos decimales");
             }
             total = total.add(o.getMonto());
         }
+
+        if (total.compareTo(request.getImporte()) != 0) {
+            throw CobroException.invalid("importe", "El importe debe coincidir exactamente con el total de las obligaciones");
+        }
+        total = total.setScale(2, RoundingMode.UNNECESSARY);
 
         // 5. Crear el cobro
         Cobro cobro = new Cobro();
         cobro.setPersona(persona);
         cobro.setTurnoCaja(turno);
         cobro.setMedioPago(request.getMedioPago());
-        cobro.setReferenciaPago(request.getReferenciaPago());
+        cobro.setReferenciaPago(request.getReferenciaPago() == null || request.getReferenciaPago().isBlank()
+                ? null : request.getReferenciaPago().trim());
         cobro.setTotal(total);
         cobro.setCodigoQr(UUID.randomUUID());
         cobro = cobroRepository.save(cobro);
@@ -109,7 +125,7 @@ public class CobroService {
 
     public ComprobanteResponse consultarComprobante(UUID cobroId) {
         Cobro cobro = cobroRepository.findById(cobroId)
-            .orElseThrow(() -> new RuntimeException("Comprobante no encontrado"));
+            .orElseThrow(() -> CobroException.notFound("Comprobante no encontrado"));
 
         ComprobanteResponse response = new ComprobanteResponse();
         response.setCobroId(cobro.getId());
@@ -126,5 +142,22 @@ public class CobroService {
             .toList();
         response.setDetalles(detalles);
         return response;
+    }
+
+    private void validarSolicitud(CobroRequest request) {
+        if (request == null) {
+            throw CobroException.invalid("solicitud", "El cuerpo del cobro es obligatorio");
+        }
+        var violations = validator.validate(request);
+        if (!violations.isEmpty()) {
+            throw new ConstraintViolationException(violations);
+        }
+        if (new HashSet<>(request.getObligacionesIds()).size() != request.getObligacionesIds().size()) {
+            throw CobroException.invalid("obligacionesIds", "No se permite repetir obligaciones en un cobro");
+        }
+        if (("CHEQUE".equals(request.getMedioPago()) || "TARJETA".equals(request.getMedioPago()))
+                && (request.getReferenciaPago() == null || request.getReferenciaPago().isBlank())) {
+            throw CobroException.invalid("referenciaPago", "La referencia es obligatoria para cheque o tarjeta");
+        }
     }
 }

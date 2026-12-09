@@ -3,10 +3,12 @@ package com.colecturia.backend.controller;
 import com.colecturia.backend.dto.CobroRequest;
 import com.colecturia.backend.dto.ComprobanteResponse;
 import com.colecturia.backend.service.CobroService;
+import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
+import java.net.URI;
 
 @RestController
 @RequestMapping("/api/v1/cobros")
@@ -18,8 +20,10 @@ public class CobroController {
     }
 
     @PostMapping
-    public ResponseEntity<ComprobanteResponse> registrar(@RequestBody CobroRequest request) {
-        return ResponseEntity.ok(cobroService.registrarCobro(request));
+    public ResponseEntity<ComprobanteResponse> registrar(@Valid @RequestBody CobroRequest request) {
+        ComprobanteResponse comprobante = cobroService.registrarCobro(request);
+        return ResponseEntity.created(URI.create("/api/v1/cobros/" + comprobante.getCobroId()))
+                .body(comprobante);
     }
 
     @GetMapping("/{cobroId}")
