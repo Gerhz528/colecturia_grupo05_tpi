@@ -14,6 +14,16 @@ import ComprobantesQR from './Colector/ComprobantesQR';
 import MisComprobantes from './Miembro/MisComprobantes';
 import MiEstadoCuenta from './Miembro/MiEstadoCuenta';
 
+// Vistas de la carpeta src/ColectorGeneral
+import Anulaciones from './ColectorGeneral/Anulaciones';
+import CatalogoAranceles from './ColectorGeneral/CatalogoAranceles';
+import ReportesRecaudacion from './ColectorGeneral/ReportesRecaudacion';
+
+// Vistas de la carpeta src/Admin
+import UsuariosRoles from './Admin/UsuariosRoles';
+import MonitorEntorno from './Admin/MonitorEntorno';
+
+
 function EnConstruccion({ titulo }) {
   return (
     <div className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
@@ -31,45 +41,31 @@ export default function App() {
       <Routes>
         <Route element={<MainLayout />}>
           {/* Enrutador de portada según rol activo (Colector vs Miembro) */}
-          <Route path="/inicio" element={<Inicio />} />
-          <Route path="/inicio-general" element={<Inicio />} />
+            <Route path="/inicio" element={<Inicio />} />
+            <Route path="/inicio-general" element={<Inicio />} />
 
           {/* Rutas de Colector */}
-          <Route path="/caja/cobro" element={<Cobros />} />
-          <Route path="/colector/consultar" element={<ConsultaCuenta />} />
-          <Route path="/caja/comprobantes" element={<ComprobantesQR />} />
-          <Route path="/caja/cierre" element={<CierreCaja />} />
-          <Route
-            path="/caja/anulaciones"
-            element={<EnConstruccion titulo="Anulación de Pago del Día (CU-12)" />}
-          />
-
+            <Route path="/caja/cobro" element={<Cobros />} />
+            <Route path="/colector/consultar" element={<ConsultaCuenta />} />
+            <Route path="/caja/comprobantes" element={<ComprobantesQR />} />
+            <Route path="/caja/cierre" element={<CierreCaja />} />
+            
           {/* Rutas de Miembro */}
-          <Route path="/mi-cuenta" element={<MiEstadoCuenta />} />
-          <Route path="/mis-comprobantes" element={<MisComprobantes />} />
-          <Route path="/historial-offline" element={<HistorialOffline />} />
-          <Route path="/verificar-qr/consulta" element={<VerificarQR />} />
-          <Route path="/verificar-qr/:codigo" element={<VerificarQR />} />
+            <Route path="/mi-cuenta" element={<MiEstadoCuenta />} />
+            <Route path="/mis-comprobantes" element={<MisComprobantes />} />
+            <Route path="/historial-offline" element={<HistorialOffline />} />
+            <Route path="/verificar-qr/consulta" element={<VerificarQR />} />
+            <Route path="/verificar-qr/:codigo" element={<VerificarQR />} />
 
-          {/* Rutas de Colector General y Administración */}
-          <Route
-            path="/admin/catalogo"
-            element={<EnConstruccion titulo="Catálogo de Aranceles y Tarifas (CU-06)" />}
-          />
-          <Route
-            path="/reportes/recaudacion"
-            element={<EnConstruccion titulo="Reportes de Recaudación (CU-07)" />}
-          />
-          <Route
-            path="/admin/usuarios-roles"
-            element={<EnConstruccion titulo="Usuarios y Roles RBAC (CU-06)" />}
-          />
-          <Route
-            path="/admin/sistema"
-            element={<EnConstruccion titulo="Monitor de Entorno Solo Lectura (CU-08)" />}
-          />
+          {/* Rutas de Colector General */}
+            <Route path="/caja/anulaciones" element={<Anulaciones />} />
+            <Route path="/admin/catalogo" element={<CatalogoAranceles />} />
+            <Route path="/reportes/recaudacion" element={<ReportesRecaudacion />} />
+            
+          {/* Rutas de Administración */}
+            <Route path="/admin/usuarios-roles" element={<UsuariosRoles />} />
+            <Route path="/admin/sistema" element={<MonitorEntorno />} />
         </Route>
-
         <Route path="*" element={<Navigate to="/inicio" replace />} />
       </Routes>
     </BrowserRouter>
