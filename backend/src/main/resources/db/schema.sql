@@ -106,7 +106,8 @@ CREATE TABLE IF NOT EXISTS cobro (
     medio_pago      VARCHAR(20) NOT NULL,
     total           NUMERIC(10,2) NOT NULL,
     fecha_cobro     TIMESTAMP DEFAULT NOW(),
-    referencia_pago VARCHAR(200)
+    referencia_pago VARCHAR(200),
+    anulado         TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS detalle_cobro (

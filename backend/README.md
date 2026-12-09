@@ -138,6 +138,53 @@ Requiere PostgreSQL 16 instalado y `JAVA_HOME` válido. El script crea **otro cl
 
 Ejecuta las pruebas unitarias/MVC, las cinco pruebas con rollback del bloque 1 y las pruebas de caja con transacciones concurrentes reales. Estas últimas verifican antes la ruta física del cluster aislado y quedan desactivadas en ejecuciones normales. Comprueban idempotencia simultánea, conflicto entre turnos, cierre frente a cobro, arqueo, roles locales, propiedad del turno y rollback ante un fallo real de inserción en auditoría. También se ejecuta dos veces la migración para comprobar que pueda repetirse.
 
-Para repetir las cinco pruebas con rollback sobre tu base de trabajo, **aplica primero la migración del bloque 2** y ejecuta `test-postgres.ps1` como antes. Esas cinco pruebas no incluyen las pruebas concurrentes que confirman transacciones.
+Para repetir las cinco pruebas con rollback sobre tu base de trabajo, **aplica primero las migraciones de los bloques 2 y 3** y ejecuta `test-postgres.ps1` como antes. Esas cinco pruebas no incluyen las pruebas concurrentes que confirman transacciones.
 
-El parámetro opcional `-InitialSchema <archivo.sql>` permite iniciar el cluster desechable con un esquema anterior y después aplicar la migración del bloque 2. Se verificó este recorrido con el esquema del bloque 1 y un cierre histórico sintético: se conservaron su fecha y estado, con los campos nuevos en `NULL`. También se verificó que la migración rechace turnos abiertos duplicados y revierta sus cambios parciales. La ejecución completa finalizó con **100 pruebas, cero fallos y cero errores**. Las pruebas usan identidades sintéticas para ejercitar los roles locales; la prueba de extremo a extremo con el proveedor OIDC real requiere la configuración del compañero.
+El parámetro opcional `-InitialSchema <archivo.sql>` permite iniciar el cluster desechable con un esquema anterior y después aplicar las migraciones. Se verificó este recorrido con el esquema del bloque 1 y un cierre histórico sintético: se conservaron su fecha y estado, con los campos nuevos en `NULL`. También se verificó que la migración rechace turnos abiertos duplicados y revierta sus cambios parciales. La validación original del bloque 2 finalizó con **100 pruebas, cero fallos y cero errores**. La ejecución actual incluye además las pruebas del bloque 3. Las pruebas usan identidades sintéticas para ejercitar los roles locales; la prueba de extremo a extremo con el proveedor OIDC real requiere la configuración del compañero.
+
+## Bloque 3: comprobantes PDF y verificación QR
+
+### Migración de una base existente
+
+Detén el backend y ejecuta completo [20261209_03_comprobantes.sql](src/main/resources/db/migrations/20261209_03_comprobantes.sql) en Query Tool de pgAdmin sobre `colecturia_db`. Deben estar aplicadas las migraciones anteriores. La verificación debe mostrar una fila: `cobro.anulado`, tipo `timestamp without time zone`, nullable `YES`. Luego reinicia el backend.
+
+La migración agrega únicamente la fecha opcional `anulado`; no anula pagos ni cambia sus importes. Los pagos anteriores quedan con `NULL`. Puede repetirse. Si falla una transacción, ejecuta `ROLLBACK;` antes de volver a ejecutarla. Las instalaciones nuevas ya incluyen esa columna en `schema.sql`.
+
+### Consulta y descarga privadas
+
+| Método y ruta | Respuesta |
+| --- | --- |
+| `GET /api/v1/cobros/{cobroId}` | JSON con los campos anteriores y `estado`, `anulado`, `urlVerificacion`. |
+| `GET /api/v1/cobros/{cobroId}/pdf` | PDF adjunto `comprobante-{UUID}.pdf`, listo para imprimir y con QR legible. |
+
+Ambas operaciones requieren un JWT válido del proveedor existente y un usuario local activo. `COLECTOR` y `COLECTOR_GENERAL` pueden consultar comprobantes; `MIEMBRO` solo los asociados a su `usuario.persona_id`. Un miembro sin esa vinculación recibe 403. No se usa el carnet enviado por el navegador para autorizarlo. El vínculo `usuario.id = JWT sub` sigue siendo el del servicio de roles del compañero.
+
+Las respuestas privadas indican `Cache-Control: no-store`. La descarga usa `Content-Type: application/pdf` y `Content-Disposition: attachment`; los errores conservan JSON y su código HTTP aunque el cliente solicite PDF. Los comprobantes anulados pueden consultarse privadamente por sus usuarios autorizados, pero su descarga como pago válido se rechaza con 409. Este bloque **no implementa el proceso de anulación**: solo reconoce la fecha y evita presentar como válido un cobro ya anulado.
+
+El PDF contiene identificador, fecha, titular, código institucional, conceptos, medio de pago, total y QR. Las reimpresiones conservan el mismo identificador y QR; el archivo binario puede variar en metadatos internos. Para cobros del bloque 2, la consulta y el PDF usan la copia de `solicitud_cobro.respuesta`, conservando nombre, conceptos e importes aunque después cambien los catálogos. Los pagos históricos sin esa copia usan los importes y detalles persistidos; no se reconstruyen nombres históricos que nunca se guardaron.
+
+### Verificación pública
+
+`GET /api/v1/public/qr/{qrUuid}` acepta consultas sin token. Es la única excepción GET nueva en `SeguridadOidcConfig`; se conservan el login, la validación JWT y la protección del resto de rutas. Requiere ejecutar la aplicación con el perfil `oidc`, como el resto del flujo real.
+
+Un QR vigente devuelve 200 con `cobro_id`, `qr`, `estado: VALIDO`, `titular_codigo`, `emitido`, `medio`, `importe` y `detalles` (concepto y monto). Los identificadores reales son UUID, aunque las vistas de demostración usen números. No se publica el nombre ni el correo de la persona.
+
+Un QR anulado devuelve 200 y **exactamente tres campos**:
+
+```json
+{"qr":"20000000-0000-4000-8000-000000000003","estado":"ANULADO","anulado":"2026-12-09T10:30-06:00"}
+```
+
+No se publican titular, importe, conceptos ni motivo de anulación. Un UUID inexistente devuelve 404 y uno mal formado, 400. Las consultas existentes generan `CONSULTA_QR` en `evento_auditoria`, con `usuario_id=NULL` por tratarse de una consulta pública. La verificación no crea cobros ni detalles y responde `Cache-Control: no-store` para consultar el estado actualizado.
+
+Configura `QR_PUBLIC_BASE_URL` con la URL absoluta de la ruta de verificación que usarán los lectores. Su valor local predeterminado es `http://localhost:8081/api/v1/public/qr`. Por ejemplo, detrás de un dominio común puede ser `https://colecturia.example/api/v1/public/qr`. El UUID se agrega automáticamente. No se toma el dominio del encabezado `Host`. Desde un teléfono, `localhost` identifica al propio teléfono: para esa prueba configura el dominio o dirección accesible del servidor. Cuando se conecte la vista real `/verificar-qr/:codigo`, podrá usarse su URL como base; hoy esa vista todavía contiene datos simulados.
+
+### Colección Postman y pruebas
+
+Importa [colecturia.postman_collection.json](docs/colecturia.postman_collection.json). Completa localmente `token`, `personaId` y `obligacionId` con datos de demostración reales y ajusta el importe de ejemplo al total exacto. El token se obtiene con el login existente. Apertura y cobro guardan sus UUID en las variables de la colección. Para otro pago, vacía `idempotencyKey`; para reintentar el mismo pago, consérvala. Usa **Send and Download** para guardar el PDF. La verificación pública y la prueba de descarga sin token tienen autenticación `No Auth`.
+
+El comando `test-caja-isolated.ps1` ejecuta los bloques 1 a 3 en un cluster desechable y repite las migraciones 02 y 03. Comprueba también permisos de miembros, datos originales, privacidad de anulados y descarga sin generar cargos nuevos. Las pruebas de seguridad usan la configuración del equipo con JWT firmados con claves RSA locales: rechazan tokens expirados y firmas incorrectas sin contactar al proveedor real. Las pruebas de PDF extraen el texto, comprueban paginación y decodifican el QR desde la página renderizada. Sus muestras sintéticas quedan bajo `target/bloque3/` y no forman parte del repositorio.
+
+Las dependencias de generación son [Apache PDFBox](https://pdfbox.apache.org/3.0/getting-started.html) y [ZXing](https://github.com/zxing/zxing/releases). El flujo de login y las vistas del frontend no se modifican en este bloque; su conexión con estos endpoints y la prueba completa con el proveedor real corresponden al siguiente paso.
+
+Validación del bloque 3: **118 pruebas aprobadas** (96 unitarias/MVC/seguridad/PDF y 22 con PostgreSQL 16.4 aislado). Se comprobó tanto una instalación nueva como la migración desde el esquema del bloque 2, conservando un cobro histórico sintético con su importe, fecha y QR, y `anulado=NULL`. La migración también rechaza una base con otro nombre. Las muestras PDF de una y nueve páginas se renderizaron y revisaron visualmente.

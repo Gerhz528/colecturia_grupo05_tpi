@@ -2,6 +2,7 @@ package com.colecturia.backend.exception;
 
 import com.colecturia.backend.controller.CobroController;
 import com.colecturia.backend.controller.TurnoCajaController;
+import com.colecturia.backend.controller.VerificacionQrController;
 import jakarta.validation.ConstraintViolationException;
 import java.time.Instant;
 import java.util.Map;
@@ -11,6 +12,7 @@ import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.beans.TypeMismatchException;
@@ -27,7 +29,7 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes = {CobroController.class, TurnoCajaController.class})
+@RestControllerAdvice(assignableTypes = {CobroController.class, TurnoCajaController.class, VerificacionQrController.class})
 public class CobroExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(CobroException.class)
@@ -101,7 +103,8 @@ public class CobroExceptionHandler extends ResponseEntityExceptionHandler {
             Map<String, String> details, HttpHeaders headers, WebRequest request) {
         String path = request instanceof ServletWebRequest servlet
                 ? servlet.getRequest().getRequestURI() : "";
-        return ResponseEntity.status(status).headers(headers).header(HttpHeaders.CACHE_CONTROL, "no-store")
+        return ResponseEntity.status(status).headers(headers).contentType(MediaType.APPLICATION_JSON)
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .body(new CobroError(code, message, path, Instant.now().toString(), details));
     }
 

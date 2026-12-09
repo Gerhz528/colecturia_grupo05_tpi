@@ -34,6 +34,8 @@ public class Cobro {
 
     private LocalDateTime fechaCobro = LocalDateTime.now();
 
+    private LocalDateTime anulado;
+
     @OneToMany(mappedBy = "cobro", cascade = CascadeType.ALL)
     private List<DetalleCobro> detalles;
 
@@ -54,6 +56,8 @@ public class Cobro {
     public void setTotal(BigDecimal total) { this.total = total; }
     public LocalDateTime getFechaCobro() { return fechaCobro; }
     public void setFechaCobro(LocalDateTime fechaCobro) { this.fechaCobro = fechaCobro; }
+    public LocalDateTime getAnulado() { return anulado; }
+    public void setAnulado(LocalDateTime anulado) { this.anulado = anulado; }
     public List<DetalleCobro> getDetalles() { return detalles; }
     public void setDetalles(List<DetalleCobro> detalles) { this.detalles = detalles; }
 }

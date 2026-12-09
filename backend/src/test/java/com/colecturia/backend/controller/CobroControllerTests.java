@@ -8,6 +8,7 @@ import com.colecturia.backend.exception.CobroException;
 import com.colecturia.backend.exception.CobroExceptionHandler;
 import com.colecturia.backend.exception.GlobalExceptionHandler;
 import com.colecturia.backend.service.CobroService;
+import com.colecturia.backend.service.ComprobanteService;
 import jakarta.validation.Validation;
 import jakarta.validation.ValidatorFactory;
 import java.math.BigDecimal;
@@ -45,6 +46,7 @@ class CobroControllerTests {
     private static ValidatorFactory validatorFactory;
     private static final ObjectMapper JSON = JsonMapper.builder().build();
     private CobroService service;
+    private ComprobanteService comprobantes;
     private MockMvc mvc;
 
     @BeforeAll
@@ -60,7 +62,8 @@ class CobroControllerTests {
     @BeforeEach
     void prepare() {
         service = mock(CobroService.class);
-        mvc = standaloneSetup(new CobroController(service), new OtherController())
+        comprobantes = mock(ComprobanteService.class);
+        mvc = standaloneSetup(new CobroController(service, comprobantes), new OtherController())
                 .setControllerAdvice(new CobroExceptionHandler(), new GlobalExceptionHandler())
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
                 .defaultRequest(get("/").header("Idempotency-Key", UUID.randomUUID().toString()))
@@ -106,7 +109,7 @@ class CobroControllerTests {
 
     @Test
     void idempotencyHeaderIsRequiredEvenWithValidBody() throws Exception {
-        MockMvc withoutDefaultHeader = standaloneSetup(new CobroController(service))
+        MockMvc withoutDefaultHeader = standaloneSetup(new CobroController(service, comprobantes))
                 .setControllerAdvice(new CobroExceptionHandler())
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver()).build();
         withoutDefaultHeader.perform(post("/api/v1/cobros").contentType(MediaType.APPLICATION_JSON)
@@ -237,7 +240,7 @@ class CobroControllerTests {
     @Test
     void missingReceiptIs404() throws Exception {
         UUID id = UUID.randomUUID();
-        when(service.consultarComprobante(id)).thenThrow(CobroException.notFound("Comprobante no encontrado"));
+        when(comprobantes.consultar(org.mockito.ArgumentMatchers.eq(id), any())).thenThrow(CobroException.notFound("Comprobante no encontrado"));
         mvc.perform(get("/api/v1/cobros/" + id))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error_code").value("ERR_RECURSO_NO_ENCONTRADO"));

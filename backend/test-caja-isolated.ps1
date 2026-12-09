@@ -44,9 +44,11 @@ try {
     & (Join-Path $PostgresBin 'psql.exe') -X -h 127.0.0.1 -p $Port -U postgres -d colecturia_db -v ON_ERROR_STOP=1 -f $schemaFile
     if ($LASTEXITCODE -ne 0) { throw 'Fallo la creacion del esquema aislado.' }
     # La migracion debe poder repetirse tambien sobre una instalacion nueva.
-    foreach ($attempt in 1..2) {
-        & (Join-Path $PostgresBin 'psql.exe') -X -h 127.0.0.1 -p $Port -U postgres -d colecturia_db -v ON_ERROR_STOP=1 -f 'src\main\resources\db\migrations\20261208_02_caja_idempotencia.sql'
-        if ($LASTEXITCODE -ne 0) { throw "Fallo la migracion de caja en el intento $attempt." }
+    foreach ($migration in @('20261208_02_caja_idempotencia.sql', '20261209_03_comprobantes.sql')) {
+        foreach ($attempt in 1..2) {
+            & (Join-Path $PostgresBin 'psql.exe') -X -h 127.0.0.1 -p $Port -U postgres -d colecturia_db -v ON_ERROR_STOP=1 -f (Join-Path 'src\main\resources\db\migrations' $migration)
+            if ($LASTEXITCODE -ne 0) { throw "Fallo la migracion $migration en el intento $attempt." }
+        }
     }
     $env:SPRING_DATASOURCE_URL = "jdbc:postgresql://127.0.0.1:${Port}/colecturia_db?connectTimeout=5&socketTimeout=30"
     $env:SPRING_DATASOURCE_USERNAME = 'postgres'
@@ -57,7 +59,7 @@ try {
     $env:RUN_CAJA_POSTGRES_ISOLATED = 'true'
     $env:CAJA_ISOLATED_DATA_DIRECTORY = $dataDirectory
     Write-Host "Ejecutando las pruebas en PostgreSQL aislado, puerto $Port."
-    & .\mvnw.cmd --batch-mode --no-transfer-progress '-Dtest=CobroServiceTests,CobroControllerTests,AccesoCajaServiceTests,IdempotenciaCobroServiceTests,TurnoCajaControllerTests,CobroPostgresIT,CajaPostgresIT' '-Dsurefire.useManifestOnlyJar=false' test
+    & .\mvnw.cmd --batch-mode --no-transfer-progress '-Dtest=CobroServiceTests,CobroControllerTests,AccesoCajaServiceTests,IdempotenciaCobroServiceTests,TurnoCajaControllerTests,CobroPostgresIT,CajaPostgresIT,ComprobantePdfServiceTests,ComprobantesSecurityTests,ComprobantePostgresIT' '-Dsurefire.useManifestOnlyJar=false' test
     if ($LASTEXITCODE -ne 0) { throw "Las pruebas terminaron con codigo $LASTEXITCODE." }
 }
 finally {

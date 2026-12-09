@@ -2,7 +2,12 @@ package com.colecturia.backend.controller;
 
 import com.colecturia.backend.dto.CobroRequest;
 import com.colecturia.backend.dto.ComprobanteResponse;
+import com.colecturia.backend.dto.ComprobanteConsultaResponse;
 import com.colecturia.backend.service.CobroService;
+import com.colecturia.backend.service.ComprobanteService;
+import org.springframework.http.MediaType;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ContentDisposition;
 import jakarta.validation.Valid;
 import com.colecturia.backend.exception.CobroException;
 import org.springframework.http.ResponseEntity;
@@ -17,9 +22,11 @@ import java.net.URI;
 @RequestMapping("/api/v1/cobros")
 public class CobroController {
     private final CobroService cobroService;
+    private final ComprobanteService comprobantes;
 
-    public CobroController(CobroService cobroService) {
+    public CobroController(CobroService cobroService, ComprobanteService comprobantes) {
         this.cobroService = cobroService;
+        this.comprobantes = comprobantes;
     }
 
     @PostMapping
@@ -43,7 +50,17 @@ public class CobroController {
     }
 
     @GetMapping("/{cobroId}")
-    public ResponseEntity<ComprobanteResponse> consultar(@PathVariable UUID cobroId) {
-        return ResponseEntity.ok(cobroService.consultarComprobante(cobroId));
+    public ResponseEntity<ComprobanteConsultaResponse> consultar(@PathVariable UUID cobroId, @AuthenticationPrincipal Jwt token) {
+        return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store").body(comprobantes.consultar(cobroId, token));
+    }
+
+    @GetMapping(value = "/{cobroId}/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> descargar(@PathVariable UUID cobroId, @AuthenticationPrincipal Jwt token) {
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .header("X-Content-Type-Options", "nosniff")
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                        .filename("comprobante-" + cobroId + ".pdf").build().toString())
+                .body(comprobantes.descargar(cobroId, token));
     }
 }
