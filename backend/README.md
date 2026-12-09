@@ -31,6 +31,21 @@ El servidor utiliza el puerto **8081**. Espera el mensaje `Started BackendApplic
 
 En pgAdmin, actualiza `colecturia_db → Schemas → public → Tables`. Spring ejecuta `src/main/resources/db/schema.sql` al arrancar y crea las 13 tablas que falten. La carga de `data.sql` sigue desactivada. El script de creación no actualiza por sí solo las columnas de tablas existentes.
 
+## Actualizar una base creada antes de los avances de Melissa
+
+1. Detén el backend con `Ctrl+C`.
+2. En pgAdmin, selecciona `colecturia_db` y abre **Query Tool**.
+3. Abre el archivo [20261208_01_columnas_mel.sql](src/main/resources/db/migrations/20261208_01_columnas_mel.sql) desde el botón de abrir archivo, o pega su contenido completo en el editor.
+4. Ejecuta todo el script con **F5**. Si tienes un fragmento seleccionado, deselecciónalo para ejecutar el archivo completo.
+5. Comprueba que finalice sin errores y muestre **7 filas** en la consulta de verificación.
+6. Actualiza las tablas en pgAdmin y vuelve a arrancar el backend.
+
+La actualización agrega siete columnas y las tres relaciones con personas, tarifas y ciclos. Conserva los registros existentes y puede volver a ejecutarse. Los enlaces históricos nuevos quedan sin asignar (`NULL`); no se inventan tarifas ni ciclos para cargos previos. El valor inicial de la nueva columna `unidades` es 1.
+
+El archivo se ejecuta manualmente y no está añadido al arranque automático. Si aparece un error durante la transacción, ejecuta `ROLLBACK;` en Query Tool antes de corregirlo y volver a ejecutar todo el archivo. Si indica que no pudo obtener un bloqueo, confirma que el backend esté detenido y vuelve a intentarlo.
+
+El script inicial `schema.sql` crea `persona` antes de `usuario` para respetar la relación entre ambas tablas en bases nuevas. Referencia: [ALTER TABLE en PostgreSQL 16](https://www.postgresql.org/docs/16/sql-altertable.html).
+
 Se conserva la seguridad predeterminada de la base original. En `http://localhost:8081` puede aparecer el formulario de Spring Security y su contraseña temporal se muestra al arrancar. El inicio de sesión con Keycloak se mantiene a cargo del compañero que lo configuró, en su rama; esta preparación local no modifica ese flujo.
 
 ## Ejecutar desde el IDE u otra terminal

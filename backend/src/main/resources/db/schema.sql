@@ -1,5 +1,16 @@
 -- ============================================
--- 1. USUARIOS Y ROLES
+-- 1. PERSONAS (antes de usuario, que referencia persona)
+-- ============================================
+CREATE TABLE IF NOT EXISTS persona (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    carnet          VARCHAR(20) UNIQUE NOT NULL,
+    nombre          VARCHAR(150) NOT NULL,
+    calidad         VARCHAR(30) NOT NULL,
+    activo          BOOLEAN DEFAULT TRUE
+);
+
+-- ============================================
+-- 2. USUARIOS Y ROLES
 -- ============================================
 CREATE TABLE IF NOT EXISTS usuario (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -20,17 +31,6 @@ CREATE TABLE IF NOT EXISTS usuario_rol (
     usuario_id      UUID REFERENCES usuario(id) ON DELETE CASCADE,
     rol_id          INT REFERENCES rol(id) ON DELETE CASCADE,
     PRIMARY KEY (usuario_id, rol_id)
-);
-
--- ============================================
--- 2. PERSONAS
--- ============================================
-CREATE TABLE IF NOT EXISTS persona (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    carnet          VARCHAR(20) UNIQUE NOT NULL,
-    nombre          VARCHAR(150) NOT NULL,
-    calidad         VARCHAR(30) NOT NULL,
-    activo          BOOLEAN DEFAULT TRUE
 );
 
 -- ============================================
