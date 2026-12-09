@@ -10,6 +10,7 @@ import com.colecturia.backend.entity.TurnoCaja;
 import com.colecturia.backend.entity.Usuario;
 import com.colecturia.backend.exception.CobroException;
 import jakarta.persistence.EntityManager;
+import org.springframework.security.oauth2.jwt.Jwt;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -50,6 +51,8 @@ class CobroPostgresIT {
     private Obligacion primera;
     private Obligacion segunda;
     private CobroRequest request;
+    private Jwt token;
+    private UUID clave;
 
     @BeforeEach
     void prepareFixtures() {
@@ -71,6 +74,11 @@ class CobroPostgresIT {
         usuario.setEmail(marker + "@example.invalid");
         usuario.setPersonaId(persona.getId());
         entityManager.persist(usuario);
+        entityManager.flush();
+        jdbc.update("INSERT INTO rol (nombre) VALUES ('COLECTOR') ON CONFLICT (nombre) DO NOTHING");
+        jdbc.update("INSERT INTO usuario_rol (usuario_id, rol_id) SELECT ?, id FROM rol WHERE nombre='COLECTOR'", usuario.getId());
+        token = Jwt.withTokenValue("prueba").header("alg", "RS256").subject(usuario.getId().toString()).build();
+        clave = UUID.randomUUID();
 
         turno = new TurnoCaja();
         turno.setCaja("IT-" + marker.substring(0, 16));
@@ -112,7 +120,7 @@ class CobroPostgresIT {
 
     @Test
     void persistsPaymentDetailsAndPaidStatesInPostgres() {
-        var response = service.registrarCobro(request);
+        var response = service.registrarCobro(request, clave, token).comprobante();
         entityManager.flush();
         entityManager.clear();
 
@@ -129,7 +137,7 @@ class CobroPostgresIT {
     @Test
     void invalidAmountLeavesNoPaymentAndKeepsObligationsPending() {
         request.setImporte(new BigDecimal("13.49"));
-        assertThat(assertThrows(CobroException.class, () -> service.registrarCobro(request))
+        assertThat(assertThrows(CobroException.class, () -> service.registrarCobro(request, clave, token))
                 .getStatus().value()).isEqualTo(400);
         entityManager.flush();
         assertThat(paymentCount()).isZero();
@@ -140,7 +148,7 @@ class CobroPostgresIT {
     @Test
     void inactivePersonCannotCreatePayment() {
         jdbc.update("UPDATE public.persona SET activo=false WHERE id=?", persona.getId());
-        assertThat(assertThrows(CobroException.class, () -> service.registrarCobro(request))
+        assertThat(assertThrows(CobroException.class, () -> service.registrarCobro(request, clave, token))
                 .getStatus().value()).isEqualTo(422);
         assertThat(paymentCount()).isZero();
     }
@@ -148,7 +156,7 @@ class CobroPostgresIT {
     @Test
     void paidObligationDoesNotChangeOtherObligations() {
         jdbc.update("UPDATE public.obligacion SET estado='PAGADA' WHERE id=?", segunda.getId());
-        assertThat(assertThrows(CobroException.class, () -> service.registrarCobro(request))
+        assertThat(assertThrows(CobroException.class, () -> service.registrarCobro(request, clave, token))
                 .getStatus().value()).isEqualTo(409);
         assertThat(paymentCount()).isZero();
         assertThat(state(primera.getId())).isEqualTo("PENDIENTE");
@@ -172,7 +180,7 @@ class CobroPostgresIT {
         entityManager.clear();
 
         Throwable failure = catchThrowable(() -> {
-            service.registrarCobro(request);
+            service.registrarCobro(request, clave, token);
             entityManager.flush();
         });
         assertThat(failure).isNotNull().hasStackTraceContaining("uq_detalle_activo");

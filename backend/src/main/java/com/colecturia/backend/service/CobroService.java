@@ -2,6 +2,7 @@ package com.colecturia.backend.service;
 
 import com.colecturia.backend.dto.CobroRequest;
 import com.colecturia.backend.dto.ComprobanteResponse;
+import com.colecturia.backend.dto.RegistroCobroResult;
 import com.colecturia.backend.entity.*;
 import com.colecturia.backend.repository.*;
 import com.colecturia.backend.exception.CobroException;
@@ -9,6 +10,8 @@ import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -16,6 +19,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
+import java.util.Map;
 
 @Service
 public class CobroService {
@@ -25,30 +29,41 @@ public class CobroService {
     private final CobroRepository cobroRepository;
     private final DetalleCobroRepository detalleCobroRepository;
     private final Validator validator;
+    private final AccesoCajaService acceso;
+    private final IdempotenciaCobroService idempotencia;
+    private final AuditoriaCajaService auditoria;
 
     public CobroService(PersonaRepository personaRepository,
                         ObligacionRepository obligacionRepository,
                         TurnoCajaRepository turnoCajaRepository,
                         CobroRepository cobroRepository,
                         DetalleCobroRepository detalleCobroRepository,
-                        Validator validator) {
+                        Validator validator, AccesoCajaService acceso,
+                        IdempotenciaCobroService idempotencia, AuditoriaCajaService auditoria) {
         this.personaRepository = personaRepository;
         this.obligacionRepository = obligacionRepository;
         this.turnoCajaRepository = turnoCajaRepository;
         this.cobroRepository = cobroRepository;
         this.detalleCobroRepository = detalleCobroRepository;
         this.validator = validator;
+        this.acceso = acceso;
+        this.idempotencia = idempotencia;
+        this.auditoria = auditoria;
     }
 
-    @Transactional
-    public ComprobanteResponse registrarCobro(CobroRequest request) {
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public RegistroCobroResult registrarCobro(CobroRequest request, UUID clave, Jwt token) {
         validarSolicitud(request);
-        // 1. Validar que el turno esté abierto
-        TurnoCaja turno = turnoCajaRepository.findById(request.getTurnoCajaId())
-            .orElseThrow(() -> CobroException.notFound("Turno de caja no encontrado"));
-        if (!"ABIERTO".equals(turno.getEstado()) || turno.getCerradoEn() != null) {
-            throw CobroException.conflict("El turno de caja no esta abierto");
+        UUID usuarioId = acceso.exigirColector(token);
+        ComprobanteResponse anterior = idempotencia.recuperarOReservar(usuarioId, clave, request);
+        if (anterior != null) {
+            return new RegistroCobroResult(anterior, true);
         }
+        // 1. Validar que el turno esté abierto
+        TurnoCaja turno = turnoCajaRepository.findByIdForUpdate(request.getTurnoCajaId())
+            .orElseThrow(() -> CobroException.notFound("Turno de caja no encontrado"));
+        acceso.exigirPropietario(turno, usuarioId);
+        TurnoCajaService.exigirAbierto(turno);
 
         // 2. Validar persona
         Persona persona = personaRepository.findById(request.getPersonaId())
@@ -58,7 +73,7 @@ public class CobroService {
         }
 
         // 4. Obtener obligaciones y validar que pertenezcan a la persona y estén pendientes
-        List<Obligacion> obligaciones = obligacionRepository.findAllById(request.getObligacionesIds());
+        List<Obligacion> obligaciones = obligacionRepository.findAllForUpdate(request.getObligacionesIds());
         if (obligaciones.size() != request.getObligacionesIds().size()) {
             throw CobroException.notFound("Alguna obligacion seleccionada no existe");
         }
@@ -120,9 +135,15 @@ public class CobroService {
         response.setTotal(cobro.getTotal());
         response.setFechaCobro(cobro.getFechaCobro());
         response.setDetalles(detalleDtos);
-        return response;
+        detalleCobroRepository.flush();
+        auditoria.registrar(usuarioId, "REGISTRO_COBRO", "cobro", cobro.getId(),
+                Map.of("turnoCajaId", turno.getId().toString(), "total", total,
+                        "medioPago", cobro.getMedioPago()));
+        idempotencia.completar(usuarioId, clave, response);
+        return new RegistroCobroResult(response, false);
     }
 
+    @Transactional(readOnly = true)
     public ComprobanteResponse consultarComprobante(UUID cobroId) {
         Cobro cobro = cobroRepository.findById(cobroId)
             .orElseThrow(() -> CobroException.notFound("Comprobante no encontrado"));

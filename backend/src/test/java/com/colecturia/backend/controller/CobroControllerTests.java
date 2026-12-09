@@ -2,6 +2,8 @@ package com.colecturia.backend.controller;
 
 import com.colecturia.backend.dto.CobroRequest;
 import com.colecturia.backend.dto.ComprobanteResponse;
+import com.colecturia.backend.dto.RegistroCobroResult;
+import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
 import com.colecturia.backend.exception.CobroException;
 import com.colecturia.backend.exception.CobroExceptionHandler;
 import com.colecturia.backend.exception.GlobalExceptionHandler;
@@ -60,6 +62,8 @@ class CobroControllerTests {
         service = mock(CobroService.class);
         mvc = standaloneSetup(new CobroController(service), new OtherController())
                 .setControllerAdvice(new CobroExceptionHandler(), new GlobalExceptionHandler())
+                .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
+                .defaultRequest(get("/").header("Idempotency-Key", UUID.randomUUID().toString()))
                 .setValidator(new SpringValidatorAdapter(validatorFactory.getValidator()))
                 .build();
     }
@@ -70,13 +74,45 @@ class CobroControllerTests {
         ComprobanteResponse response = new ComprobanteResponse();
         response.setCobroId(id);
         response.setTotal(new BigDecimal("13.50"));
-        when(service.registrarCobro(any())).thenReturn(response);
+        when(service.registrarCobro(any(), any(), any())).thenReturn(new RegistroCobroResult(response, false));
 
         mvc.perform(post("/api/v1/cobros").contentType(MediaType.APPLICATION_JSON).content(body(validRequest())))
                 .andExpect(status().isCreated())
                 .andExpect(header().string(HttpHeaders.LOCATION, "/api/v1/cobros/" + id))
                 .andExpect(jsonPath("$.cobroId").value(id.toString()))
                 .andExpect(jsonPath("$.total").value(13.50));
+    }
+
+    @Test
+    void replayReturns200WithOriginalLocationAndReplayHeader() throws Exception {
+        ComprobanteResponse response = new ComprobanteResponse();
+        response.setCobroId(UUID.randomUUID());
+        when(service.registrarCobro(any(), any(), any())).thenReturn(new RegistroCobroResult(response, true));
+        mvc.perform(post("/api/v1/cobros").contentType(MediaType.APPLICATION_JSON).content(body(validRequest())))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Idempotency-Replayed", "true"))
+                .andExpect(header().string(HttpHeaders.LOCATION, "/api/v1/cobros/" + response.getCobroId()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "no-es-uuid", "1-1-1-1-1"})
+    void malformedIdempotencyKeyIs400(String key) throws Exception {
+        mvc.perform(post("/api/v1/cobros").header("Idempotency-Key", key)
+                .contentType(MediaType.APPLICATION_JSON).content(body(validRequest())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.details['Idempotency-Key']").exists());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void idempotencyHeaderIsRequiredEvenWithValidBody() throws Exception {
+        MockMvc withoutDefaultHeader = standaloneSetup(new CobroController(service))
+                .setControllerAdvice(new CobroExceptionHandler())
+                .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver()).build();
+        withoutDefaultHeader.perform(post("/api/v1/cobros").contentType(MediaType.APPLICATION_JSON)
+                .content(body(validRequest())))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
     }
 
     @Test
@@ -157,7 +193,7 @@ class CobroControllerTests {
     @ParameterizedTest
     @MethodSource("businessErrors")
     void returnsSpecificStatusesForBusinessFailures(CobroException failure) throws Exception {
-        when(service.registrarCobro(any())).thenThrow(failure);
+        when(service.registrarCobro(any(), any(), any())).thenThrow(failure);
         mvc.perform(post("/api/v1/cobros").contentType(MediaType.APPLICATION_JSON).content(body(validRequest())))
                 .andExpect(status().is(failure.getStatus().value()))
                 .andExpect(jsonPath("$.error_code").value(failure.getCode()))
@@ -174,7 +210,7 @@ class CobroControllerTests {
 
     @Test
     void databaseOutageReturns503WithoutConnectionDetails() throws Exception {
-        when(service.registrarCobro(any())).thenThrow(new DataAccessResourceFailureException("servidor interno privado"));
+        when(service.registrarCobro(any(), any(), any())).thenThrow(new DataAccessResourceFailureException("servidor interno privado"));
         mvc.perform(post("/api/v1/cobros").contentType(MediaType.APPLICATION_JSON).content(body(validRequest())))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.error_code").value("ERR_BD_NO_DISPONIBLE"))
@@ -183,7 +219,7 @@ class CobroControllerTests {
 
     @Test
     void unexpectedErrorsReturn500WithoutLeakingInternalMessages() throws Exception {
-        when(service.registrarCobro(any())).thenThrow(new IllegalStateException("consulta SQL privada de prueba"));
+        when(service.registrarCobro(any(), any(), any())).thenThrow(new IllegalStateException("consulta SQL privada de prueba"));
         mvc.perform(post("/api/v1/cobros").contentType(MediaType.APPLICATION_JSON).content(body(validRequest())))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.error_code").value("ERR_INTERNO"))

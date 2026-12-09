@@ -4,6 +4,7 @@ import com.colecturia.backend.dto.CobroRequest;
 import com.colecturia.backend.entity.*;
 import com.colecturia.backend.exception.CobroException;
 import com.colecturia.backend.repository.*;
+import org.springframework.security.oauth2.jwt.Jwt;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
@@ -40,6 +41,12 @@ class CobroServiceTests {
     @Mock private TurnoCajaRepository turnos;
     @Mock private CobroRepository cobros;
     @Mock private DetalleCobroRepository detalles;
+    @Mock private AccesoCajaService acceso;
+    @Mock private IdempotenciaCobroService idempotencia;
+    @Mock private AuditoriaCajaService auditoria;
+    private final UUID actor = UUID.randomUUID();
+    private final UUID clave = UUID.randomUUID();
+    private final Jwt token = Jwt.withTokenValue("prueba").header("alg", "RS256").subject(actor.toString()).build();
 
     private CobroService service;
     private CobroRequest request;
@@ -61,7 +68,8 @@ class CobroServiceTests {
 
     @BeforeEach
     void prepare() {
-        service = new CobroService(personas, obligaciones, turnos, cobros, detalles, validator);
+        service = new CobroService(personas, obligaciones, turnos, cobros, detalles, validator, acceso, idempotencia, auditoria);
+        lenient().when(acceso.exigirColector(token)).thenReturn(actor);
         persona = new Persona();
         persona.setId(UUID.randomUUID());
         persona.setCarnet("PRUEBA-001");
@@ -91,7 +99,7 @@ class CobroServiceTests {
             return cobro;
         });
 
-        var response = service.registrarCobro(request);
+        var response = service.registrarCobro(request, clave, token).comprobante();
 
         ArgumentCaptor<Cobro> saved = ArgumentCaptor.forClass(Cobro.class);
         verify(cobros).save(saved.capture());
@@ -122,7 +130,7 @@ class CobroServiceTests {
         selectionAvailable();
         request.setImporte(new BigDecimal("13.5"));
         when(cobros.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        assertThat(service.registrarCobro(request).getTotal()).isEqualByComparingTo("13.50");
+        assertThat(service.registrarCobro(request, clave, token).comprobante().getTotal()).isEqualByComparingTo("13.50");
     }
 
     @ParameterizedTest
@@ -130,7 +138,7 @@ class CobroServiceTests {
     void rejectsUnderpaymentAndOverpaymentBeforeWriting(String amount) {
         selectionAvailable();
         request.setImporte(new BigDecimal(amount));
-        CobroException failure = assertThrows(CobroException.class, () -> service.registrarCobro(request));
+        CobroException failure = assertThrows(CobroException.class, () -> service.registrarCobro(request, clave, token));
         assertThat(failure.getStatus().value()).isEqualTo(400);
         assertThat(failure.getDetails()).containsKey("importe");
         noWrites();
@@ -140,21 +148,21 @@ class CobroServiceTests {
 
     @Test
     void rejectsNullRequestBeforeAccessingRepositories() {
-        assertThrows(CobroException.class, () -> service.registrarCobro(null));
+        assertThrows(CobroException.class, () -> service.registrarCobro(null, clave, token));
         verifyNoInteractions(personas, obligaciones, turnos, cobros, detalles);
     }
 
     @Test
     void requiresAmountEvenWhenServiceIsCalledDirectly() {
         request.setImporte(null);
-        assertThrows(ConstraintViolationException.class, () -> service.registrarCobro(request));
+        assertThrows(ConstraintViolationException.class, () -> service.registrarCobro(request, clave, token));
         verifyNoInteractions(personas, obligaciones, turnos, cobros, detalles);
     }
 
     @Test
     void rejectsRepeatedObligationsBeforeAccessingRepositories() {
         request.setObligacionesIds(List.of(primera.getId(), primera.getId()));
-        CobroException failure = assertThrows(CobroException.class, () -> service.registrarCobro(request));
+        CobroException failure = assertThrows(CobroException.class, () -> service.registrarCobro(request, clave, token));
         assertThat(failure.getDetails()).containsKey("obligacionesIds");
         verifyNoInteractions(personas, obligaciones, turnos, cobros, detalles);
     }
@@ -165,7 +173,7 @@ class CobroServiceTests {
         request.setMedioPago(method);
         for (String reference : new String[] {null, "", "   "}) {
             request.setReferenciaPago(reference);
-            CobroException failure = assertThrows(CobroException.class, () -> service.registrarCobro(request));
+            CobroException failure = assertThrows(CobroException.class, () -> service.registrarCobro(request, clave, token));
             assertThat(failure.getDetails()).containsKey("referenciaPago");
         }
         verifyNoInteractions(personas, obligaciones, turnos, cobros, detalles);
@@ -176,8 +184,8 @@ class CobroServiceTests {
     @NullSource
     void rejectsTurnThatIsNotOpen(String state) {
         turno.setEstado(state);
-        when(turnos.findById(turno.getId())).thenReturn(Optional.of(turno));
-        CobroException failure = assertThrows(CobroException.class, () -> service.registrarCobro(request));
+        when(turnos.findByIdForUpdate(turno.getId())).thenReturn(Optional.of(turno));
+        CobroException failure = assertThrows(CobroException.class, () -> service.registrarCobro(request, clave, token));
         assertThat(failure.getStatus().value()).isEqualTo(409);
         noWrites();
     }
@@ -185,8 +193,8 @@ class CobroServiceTests {
     @Test
     void rejectsTurnWithClosingTimeEvenIfStateSaysOpen() {
         turno.setCerradoEn(LocalDateTime.now());
-        when(turnos.findById(turno.getId())).thenReturn(Optional.of(turno));
-        assertThat(assertThrows(CobroException.class, () -> service.registrarCobro(request))
+        when(turnos.findByIdForUpdate(turno.getId())).thenReturn(Optional.of(turno));
+        assertThat(assertThrows(CobroException.class, () -> service.registrarCobro(request, clave, token))
                 .getStatus().value()).isEqualTo(409);
         noWrites();
     }
@@ -197,24 +205,24 @@ class CobroServiceTests {
     void rejectsInactiveOrUndefinedPerson(Boolean active) {
         turnoAndPersonAvailable();
         persona.setActivo(active);
-        assertThat(assertThrows(CobroException.class, () -> service.registrarCobro(request))
+        assertThat(assertThrows(CobroException.class, () -> service.registrarCobro(request, clave, token))
                 .getStatus().value()).isEqualTo(422);
         noWrites();
     }
 
     @Test
     void missingTurnIs404() {
-        when(turnos.findById(turno.getId())).thenReturn(Optional.empty());
-        assertThat(assertThrows(CobroException.class, () -> service.registrarCobro(request))
+        when(turnos.findByIdForUpdate(turno.getId())).thenReturn(Optional.empty());
+        assertThat(assertThrows(CobroException.class, () -> service.registrarCobro(request, clave, token))
                 .getStatus().value()).isEqualTo(404);
         noWrites();
     }
 
     @Test
     void missingPersonIs404() {
-        when(turnos.findById(turno.getId())).thenReturn(Optional.of(turno));
+        when(turnos.findByIdForUpdate(turno.getId())).thenReturn(Optional.of(turno));
         when(personas.findById(persona.getId())).thenReturn(Optional.empty());
-        assertThat(assertThrows(CobroException.class, () -> service.registrarCobro(request))
+        assertThat(assertThrows(CobroException.class, () -> service.registrarCobro(request, clave, token))
                 .getStatus().value()).isEqualTo(404);
         noWrites();
     }
@@ -222,8 +230,8 @@ class CobroServiceTests {
     @Test
     void missingObligationIs404() {
         turnoAndPersonAvailable();
-        when(obligaciones.findAllById(request.getObligacionesIds())).thenReturn(List.of(primera));
-        assertThat(assertThrows(CobroException.class, () -> service.registrarCobro(request))
+        when(obligaciones.findAllForUpdate(request.getObligacionesIds())).thenReturn(List.of(primera));
+        assertThat(assertThrows(CobroException.class, () -> service.registrarCobro(request, clave, token))
                 .getStatus().value()).isEqualTo(404);
         noWrites();
     }
@@ -234,7 +242,7 @@ class CobroServiceTests {
         Persona other = new Persona();
         other.setId(UUID.randomUUID());
         segunda.setPersona(other);
-        assertThat(assertThrows(CobroException.class, () -> service.registrarCobro(request))
+        assertThat(assertThrows(CobroException.class, () -> service.registrarCobro(request, clave, token))
                 .getStatus().value()).isEqualTo(422);
         noWrites();
         assertThat(primera.getEstado()).isEqualTo("PENDIENTE");
@@ -244,7 +252,7 @@ class CobroServiceTests {
     void obligationWithoutPersonIsRejected() {
         selectionAvailable();
         segunda.setPersona(null);
-        assertThat(assertThrows(CobroException.class, () -> service.registrarCobro(request))
+        assertThat(assertThrows(CobroException.class, () -> service.registrarCobro(request, clave, token))
                 .getStatus().value()).isEqualTo(422);
         noWrites();
     }
@@ -254,7 +262,7 @@ class CobroServiceTests {
     void rejectsNonPendingObligationWithoutChangingEarlierOnes(String state) {
         selectionAvailable();
         segunda.setEstado(state);
-        assertThat(assertThrows(CobroException.class, () -> service.registrarCobro(request))
+        assertThat(assertThrows(CobroException.class, () -> service.registrarCobro(request, clave, token))
                 .getStatus().value()).isEqualTo(409);
         noWrites();
         assertThat(primera.getEstado()).isEqualTo("PENDIENTE");
@@ -267,7 +275,7 @@ class CobroServiceTests {
     void rejectsInvalidStoredAmounts(String amount) {
         selectionAvailable();
         segunda.setMonto(amount == null ? null : new BigDecimal(amount));
-        assertThat(assertThrows(CobroException.class, () -> service.registrarCobro(request))
+        assertThat(assertThrows(CobroException.class, () -> service.registrarCobro(request, clave, token))
                 .getStatus().value()).isEqualTo(422);
         noWrites();
     }
@@ -292,13 +300,13 @@ class CobroServiceTests {
     }
 
     private void turnoAndPersonAvailable() {
-        when(turnos.findById(turno.getId())).thenReturn(Optional.of(turno));
+        when(turnos.findByIdForUpdate(turno.getId())).thenReturn(Optional.of(turno));
         when(personas.findById(persona.getId())).thenReturn(Optional.of(persona));
     }
 
     private void selectionAvailable() {
         turnoAndPersonAvailable();
-        when(obligaciones.findAllById(request.getObligacionesIds())).thenReturn(List.of(primera, segunda));
+        when(obligaciones.findAllForUpdate(request.getObligacionesIds())).thenReturn(List.of(primera, segunda));
     }
 
     private void noWrites() {

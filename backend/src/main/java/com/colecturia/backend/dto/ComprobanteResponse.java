@@ -1,5 +1,8 @@
 package com.colecturia.backend.dto;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -37,7 +40,8 @@ public class ComprobanteResponse {
         private String arancel;
         private BigDecimal monto;
 
-        public DetalleComprobante(String arancel, BigDecimal monto) {
+        @JsonCreator
+        public DetalleComprobante(@JsonProperty("arancel") String arancel, @JsonProperty("monto") BigDecimal monto) {
             this.arancel = arancel;
             this.monto = monto;
         }

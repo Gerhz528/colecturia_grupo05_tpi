@@ -27,7 +27,6 @@ public class CobroRequest {
     @DecimalMin(value = "0.01", message = "El importe debe ser mayor que cero")
     @Digits(integer = 8, fraction = 2, message = "El importe admite hasta 8 enteros y 2 decimales")
     private BigDecimal importe;
-    private String idempotencyKey;
 
     // Getters y setters
     public UUID getPersonaId() { return personaId; }
@@ -42,6 +41,4 @@ public class CobroRequest {
     public void setObligacionesIds(List<UUID> obligacionesIds) { this.obligacionesIds = obligacionesIds; }
     public BigDecimal getImporte() { return importe; }
     public void setImporte(BigDecimal importe) { this.importe = importe; }
-    public String getIdempotencyKey() { return idempotencyKey; }
-    public void setIdempotencyKey(String idempotencyKey) { this.idempotencyKey = idempotencyKey; }
 }

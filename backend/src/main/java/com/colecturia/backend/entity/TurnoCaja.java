@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.UUID;
+import java.math.BigDecimal;
 
 @Entity
 @Table(name = "turno_caja")
@@ -26,6 +27,12 @@ public class TurnoCaja {
 
     private LocalDateTime cerradoEn;
 
+    @Column(precision = 14, scale = 2)
+    private BigDecimal efectivoContado;
+
+    @Column(length = 1000)
+    private String observacionCierre;
+
     // Getters y setters
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
@@ -39,4 +46,8 @@ public class TurnoCaja {
     public void setAbiertoPor(Usuario abiertoPor) { this.abiertoPor = abiertoPor; }
     public LocalDateTime getCerradoEn() { return cerradoEn; }
     public void setCerradoEn(LocalDateTime cerradoEn) { this.cerradoEn = cerradoEn; }
+    public BigDecimal getEfectivoContado() { return efectivoContado; }
+    public void setEfectivoContado(BigDecimal efectivoContado) { this.efectivoContado = efectivoContado; }
+    public String getObservacionCierre() { return observacionCierre; }
+    public void setObservacionCierre(String observacionCierre) { this.observacionCierre = observacionCierre; }
 }

@@ -1,6 +1,7 @@
 package com.colecturia.backend.exception;
 
 import com.colecturia.backend.controller.CobroController;
+import com.colecturia.backend.controller.TurnoCajaController;
 import jakarta.validation.ConstraintViolationException;
 import java.time.Instant;
 import java.util.Map;
@@ -14,6 +15,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -23,7 +27,7 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes = CobroController.class)
+@RestControllerAdvice(assignableTypes = {CobroController.class, TurnoCajaController.class})
 public class CobroExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(CobroException.class)
@@ -74,6 +78,13 @@ public class CobroExceptionHandler extends ResponseEntityExceptionHandler {
     public ResponseEntity<Object> handleUnexpected(Exception exception, WebRequest request) {
         logger.error("Error inesperado al procesar una solicitud de cobros", exception);
         return error(HttpStatus.INTERNAL_SERVER_ERROR, "ERR_INTERNO", "Error interno del servidor.",
+                Map.of(), new HttpHeaders(), request);
+    }
+
+    @ExceptionHandler({DataIntegrityViolationException.class, ConcurrencyFailureException.class, QueryTimeoutException.class})
+    public ResponseEntity<Object> handleConflict(Exception exception, WebRequest request) {
+        return error(HttpStatus.CONFLICT, "ERR_CONFLICTO_ESTADO",
+                "La operacion entra en conflicto con otro cobro o turno. Consulta su estado antes de reintentar.",
                 Map.of(), new HttpHeaders(), request);
     }
 

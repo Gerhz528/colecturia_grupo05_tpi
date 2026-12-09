@@ -87,8 +87,13 @@ CREATE TABLE IF NOT EXISTS turno_caja (
     estado          VARCHAR(20) DEFAULT 'ABIERTO',
     abierto_por     UUID REFERENCES usuario(id),
     cerrado_en      TIMESTAMP,
+    efectivo_contado NUMERIC(14,2) CONSTRAINT ck_turno_efectivo_contado CHECK (efectivo_contado >= 0),
+    observacion_cierre VARCHAR(1000),
     UNIQUE (caja, fecha)
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_turno_caja_abierto
+    ON turno_caja (upper(btrim(caja))) WHERE estado = 'ABIERTO';
 
 -- ============================================
 -- 6. COBROS Y DETALLES
@@ -116,6 +121,20 @@ CREATE TABLE IF NOT EXISTS detalle_cobro (
 CREATE UNIQUE INDEX IF NOT EXISTS uq_detalle_activo
     ON detalle_cobro (obligacion_id)
     WHERE vigente = TRUE;
+
+-- Reserva y comprobante del cobro en la misma transaccion; la clave pertenece al usuario.
+CREATE TABLE IF NOT EXISTS solicitud_cobro (
+    usuario_id      UUID NOT NULL REFERENCES usuario(id),
+    clave           UUID NOT NULL,
+    huella          VARCHAR(64) NOT NULL CHECK (huella ~ '^[0-9a-f]{64}$'),
+    cobro_id        UUID UNIQUE REFERENCES cobro(id),
+    respuesta       JSONB,
+    creado_en       TIMESTAMP NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (usuario_id, clave),
+    CONSTRAINT ck_solicitud_cobro_completa CHECK (
+        (cobro_id IS NULL AND respuesta IS NULL) OR (cobro_id IS NOT NULL AND respuesta IS NOT NULL)
+    )
+);
 
 -- ============================================
 -- 7. NOTIFICACIONES Y AUDITORÍA

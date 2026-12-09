@@ -31,6 +31,15 @@ public class CobroException extends RuntimeException {
         return new CobroException(HttpStatus.UNPROCESSABLE_ENTITY, "ERR_ENTIDAD_NO_VALIDA", message, Map.of());
     }
 
+    public static CobroException unauthenticated() {
+        return new CobroException(HttpStatus.UNAUTHORIZED, "ERR_AUTENTICACION_REQUERIDA",
+                "Se requiere una sesion autenticada con el proveedor de identidad.", Map.of());
+    }
+
+    public static CobroException forbidden(String message) {
+        return new CobroException(HttpStatus.FORBIDDEN, "ERR_ACCESO_DENEGADO", message, Map.of());
+    }
+
     public HttpStatus getStatus() { return status; }
     public String getCode() { return code; }
     public Map<String, String> getDetails() { return details; }
