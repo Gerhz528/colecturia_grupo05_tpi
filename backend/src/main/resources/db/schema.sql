@@ -6,7 +6,9 @@ CREATE TABLE IF NOT EXISTS usuario (
     username        VARCHAR(100) UNIQUE NOT NULL,
     email           VARCHAR(150) UNIQUE NOT NULL,
     activo          BOOLEAN DEFAULT TRUE,
-    creado_en       TIMESTAMP DEFAULT NOW()
+    creado_en       TIMESTAMP DEFAULT NOW(),
+    idp_subject     VARCHAR(200),
+    persona_id      UUID REFERENCES persona(id)
 );
 
 CREATE TABLE IF NOT EXISTS rol (
@@ -68,7 +70,11 @@ CREATE TABLE IF NOT EXISTS obligacion (
     monto           NUMERIC(10,2) NOT NULL,
     estado          VARCHAR(20) DEFAULT 'PENDIENTE',
     fecha_emision   TIMESTAMP DEFAULT NOW(),
-    fecha_vencimiento DATE
+    fecha_vencimiento DATE,
+    tarifa_id       UUID REFERENCES tarifa(id),
+    ciclo_id        UUID REFERENCES ciclo_academico(id),
+    referencia_origen VARCHAR(200),
+    unidades        INT DEFAULT 1
 );
 
 -- ============================================
@@ -94,7 +100,8 @@ CREATE TABLE IF NOT EXISTS cobro (
     turno_caja_id   UUID REFERENCES turno_caja(id),
     medio_pago      VARCHAR(20) NOT NULL,
     total           NUMERIC(10,2) NOT NULL,
-    fecha_cobro     TIMESTAMP DEFAULT NOW()
+    fecha_cobro     TIMESTAMP DEFAULT NOW(),
+    referencia_pago VARCHAR(200)
 );
 
 CREATE TABLE IF NOT EXISTS detalle_cobro (
