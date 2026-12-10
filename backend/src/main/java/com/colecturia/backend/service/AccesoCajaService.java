@@ -23,6 +23,19 @@ public class AccesoCajaService {
         return actor.usuarioId();
     }
 
+    public UUID exigirColectorGeneral(Jwt token) {
+        var actor = identidades.resolver(token);
+
+        if (!actor.roles().contains("COLECTOR_GENERAL")) {
+            throw CobroException.forbidden(
+                    "Se requiere el rol COLECTOR_GENERAL para modificar el catálogo."
+            );
+        }
+
+        return actor.usuarioId();
+    }
+
+
     public void exigirPropietario(TurnoCaja turno, UUID usuarioId) {
         if (turno.getAbiertoPor() == null || !usuarioId.equals(turno.getAbiertoPor().getId())) {
             throw CobroException.forbidden("El turno de caja pertenece a otro usuario.");

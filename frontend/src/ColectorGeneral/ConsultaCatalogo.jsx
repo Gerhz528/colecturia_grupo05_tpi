@@ -2,6 +2,9 @@ import { useSearchParams } from 'react-router-dom';
 import { useApiConsulta } from '../hooks/useApiConsulta';
 import { Aviso, Panel, RequiereOperador } from '../components/OperacionUi';
 import { dinero, fecha } from '../lib/formato';
+import { useState } from 'react';
+import { solicitar } from '../apis/colecturia';
+import { useAuthStore } from '../store/authStore';
 
 const clasesVigencia = {
   VIGENTE: 'bg-emerald-100 text-emerald-900',
@@ -37,6 +40,34 @@ function Paginacion({ datos, nombre, cargando, alCambiar }) {
 }
 
 export default function ConsultaCatalogo() {
+
+  /*AGREGADO, FUNCION*/
+
+  const [cambiandoEstadoId, setCambiandoEstadoId] = useState(null);
+  const [errorEstado, setErrorEstado] = useState('');
+
+  async function cambiarEstadoArancel(arancel) {
+    if (!puedeCrear || cambiandoEstadoId !== null) return;
+
+    setCambiandoEstadoId(arancel.arancelId);
+    setErrorEstado('');
+
+    try {
+      await solicitar(`/catalogo/aranceles/${arancel.arancelId}/estado`, {
+        metodo: 'PATCH',
+        cuerpo: { activo: !arancel.activo },
+      });
+
+      aranceles.refrescar();
+      tarifas.refrescar();
+    } catch (error) {
+      setErrorEstado(error.message);
+    } finally {
+      setCambiandoEstadoId(null);
+    }
+  }
+
+
   const [parametros, cambiarParametros] = useSearchParams();
   const busqueda = parametros.get('busqueda') || '';
   const estado = parametros.get('estado') || 'TODOS';
@@ -51,6 +82,55 @@ export default function ConsultaCatalogo() {
   const aranceles = useApiConsulta(`/catalogo/aranceles?${filtros}`);
   const tarifas = useApiConsulta(arancelId
     ? `/catalogo/aranceles/${encodeURIComponent(arancelId)}/tarifas?${filtrosTarifas}` : null);
+
+  /*
+  * AGREGADO NUEVO PARA LA FUNCION DE CREAR ARANCEL
+  *
+  * */
+  const puedeCrear = useAuthStore(
+      (state) => state.usuario?.roles?.includes('COLECTOR_GENERAL') === true
+  );
+  const [guardando, setGuardando] = useState(false);
+  const [mensajeAlta, setMensajeAlta] = useState('');
+  const [errorAlta, setErrorAlta] = useState('');
+
+  async function crearArancel(e) {
+    e.preventDefault();
+    if (guardando) return;
+
+    const formulario = e.currentTarget;
+    const datos = new FormData(formulario);
+    const nombre = datos.get('nombre').trim();
+    const descripcion = datos.get('descripcion').trim();
+
+    setMensajeAlta('');
+    setErrorAlta('');
+
+    if (!nombre) {
+      setErrorAlta('Escribe el nombre del arancel.');
+      return;
+    }
+
+    setGuardando(true);
+    try {
+      const creado = await solicitar('/catalogo/aranceles', {
+        metodo: 'POST',
+        cuerpo: { nombre, descripcion },
+      });
+
+      formulario.reset();
+      setMensajeAlta(`Se creó el arancel «${creado.nombre}».`);
+
+      // Muestra el nuevo arancel aunque antes hubiera otro filtro activo.
+      cambiarParametros({ busqueda: creado.nombre, estado: 'ACTIVOS' });
+      aranceles.refrescar();
+    } catch (error) {
+      setErrorAlta(error.message);
+    } finally {
+      setGuardando(false);
+    }
+  }
+
 
   function buscar(e) {
     e.preventDefault();
@@ -90,7 +170,44 @@ export default function ConsultaCatalogo() {
   return (
     <RequiereOperador>
       <Panel titulo="Catálogo de aranceles y tarifas">
-        <p className="mb-4 text-sm text-slate-600">Consulta los conceptos y montos registrados. Este módulo es de consulta.</p>
+        {puedeCrear && (
+            <form onSubmit={crearArancel} className="mb-6 space-y-3 border-b pb-5">
+              <h3 className="font-semibold">Crear arancel</h3>
+
+              <label className="block text-sm">
+                Nombre del nuevo arancel
+                <input
+                    name="nombre"
+                    required
+                    maxLength={100}
+                    className="mt-1 block w-full rounded-lg border p-2"
+                />
+              </label>
+
+              <label className="block text-sm">
+                Descripción (opcional)
+                <textarea
+                    name="descripcion"
+                    rows={2}
+                    className="mt-1 block w-full rounded-lg border p-2"
+                />
+              </label>
+
+              <button
+                  type="submit"
+                  disabled={guardando}
+                  className="rounded-lg bg-red-900 px-4 py-2 text-white disabled:opacity-50"
+              >
+                {guardando ? 'Guardando…' : 'Crear arancel'}
+              </button>
+
+              {errorAlta && <p role="alert" className="text-red-700">{errorAlta}</p>}
+              {mensajeAlta && <p role="status">{mensajeAlta}</p>}
+            </form>
+        )}
+
+
+
         <form onSubmit={buscar} className="flex flex-wrap items-end gap-3">
           <label className="min-w-48 flex-1 text-sm">Nombre del arancel
             <input key={busqueda} name="busqueda" maxLength={100} defaultValue={busqueda}
@@ -110,6 +227,7 @@ export default function ConsultaCatalogo() {
         </form>
         {aranceles.cargando && <Aviso>Consultando aranceles…</Aviso>}
         <Aviso error>{aranceles.error?.message}</Aviso>
+        {errorEstado && <Aviso error>{errorEstado}</Aviso>}
         {aranceles.datos && (
           <>
             {!aranceles.datos.items.length ? <Aviso>No hay aranceles que coincidan con la consulta.</Aviso> : (
@@ -123,7 +241,28 @@ export default function ConsultaCatalogo() {
                     <tr key={arancel.arancelId} className={`border-b border-slate-100 ${arancelId === arancel.arancelId ? 'bg-red-50' : ''}`}>
                       <td className="p-3 font-semibold">{arancel.nombre}</td>
                       <td className="max-w-sm whitespace-pre-wrap p-3 text-slate-600">{arancel.descripcion || 'Sin descripción'}</td>
-                      <td className="p-3">{estadoArancel(arancel.activo)}</td>
+
+                      <td className="p-3">
+                        <span>{estadoArancel(arancel.activo)}</span>
+
+                        {puedeCrear && (
+                            <button
+                                type="button"
+                                disabled={cambiandoEstadoId !== null}
+                                onClick={() => cambiarEstadoArancel(arancel)}
+                                className="ml-3 rounded border border-slate-300 px-2 py-1 text-sm disabled:opacity-50"
+                            >
+                              {cambiandoEstadoId === arancel.arancelId
+                                  ? 'Guardando…'
+                                  : (arancel.activo ? 'Desactivar' : 'Activar')}
+                            </button>
+                        )}
+                      </td>
+
+
+
+
+
                       <td className="p-3"><button type="button" onClick={() => seleccionar(arancel.arancelId)}
                         aria-label={`Ver tarifas de ${arancel.nombre}`}
                         className="whitespace-nowrap rounded-lg border border-red-200 px-3 py-2 font-semibold text-red-900 hover:bg-red-50">Ver tarifas</button></td>

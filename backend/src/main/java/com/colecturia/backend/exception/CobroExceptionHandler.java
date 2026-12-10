@@ -31,11 +31,12 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+import com.colecturia.backend.controller.CatalogoAdministracionController;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(assignableTypes = {CobroController.class, TurnoCajaController.class, VerificacionQrController.class,
         EstadoCuentaController.class, SolvenciaController.class, OperadorLocalController.class,
-        CatalogoConsultaController.class})
+        CatalogoConsultaController.class, CatalogoAdministracionController.class})
 public class CobroExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(CobroException.class)
