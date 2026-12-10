@@ -123,6 +123,16 @@ const GRUPOS_NAVEGACION = [
   },
 ];
 
+const obtenerSubtituloPortal = (roles = []) => {
+  if (roles.length > 1 && roles.includes('ADMIN_TECNICO') && roles.includes('COLECTOR')) {
+    return 'Modo Desarrollo · Multi-Rol';
+  }
+  if (roles.includes('ADMIN_TECNICO')) return 'Administración Técnica';
+  if (roles.includes('COLECTOR_GENERAL')) return 'Colecturía General';
+  if (roles.includes('COLECTOR')) return 'Colecturía · Cajas';
+  return 'Portal Universitario';
+};
+
 export default function MainLayout() {
   const navigate = useNavigate();
   const { usuario, seleccionarUsuarioPrueba, cerrarSesion } = useAuthStore();
@@ -174,7 +184,9 @@ export default function MainLayout() {
             <span className="text-[11px] font-semibold uppercase tracking-wider text-red-300">
               Universidad de El Salvador
             </span>
-            <h1 className="text-base font-bold text-white">Colecturía · Cajas</h1>
+            <h1 className="text-base font-bold text-white">
+              {obtenerSubtituloPortal(rolesUsuario)}
+            </h1>
           </div>
           <button
             type="button"
