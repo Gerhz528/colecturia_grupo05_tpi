@@ -7,6 +7,7 @@ import CierreCaja from './Colector/CierreCaja';
 import ComprobantesQR from './Colector/ComprobantesQR';
 import VerificarQR from './VerificarQR';
 import ConsultaCatalogo from './ColectorGeneral/ConsultaCatalogo';
+import Anulaciones from './ColectorGeneral/Anulaciones';
 
 export default function App() {
   return <BrowserRouter><Routes><Route element={<MainLayout />}>
@@ -15,5 +16,6 @@ export default function App() {
     <Route path="/caja/comprobantes" element={<ComprobantesQR />} /><Route path="/caja/cierre" element={<CierreCaja />} />
     <Route path="/admin/catalogo" element={<ConsultaCatalogo />} />
     <Route path="/verificar-qr/consulta" element={<VerificarQR />} /><Route path="/verificar-qr/:codigo" element={<VerificarQR />} />
+    <Route path="/caja/anulaciones" element={<Anulaciones />} />
   </Route><Route path="*" element={<Navigate to="/inicio" replace />} /></Routes></BrowserRouter>;
 }

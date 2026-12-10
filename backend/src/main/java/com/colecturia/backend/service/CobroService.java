@@ -12,6 +12,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.security.oauth2.jwt.Jwt;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -23,6 +26,8 @@ import java.util.Map;
 
 @Service
 public class CobroService {
+    private static final ZoneId ZONA =
+            ZoneId.of("America/El_Salvador");
     private final PersonaRepository personaRepository;
     private final ObligacionRepository obligacionRepository;
     private final TurnoCajaRepository turnoCajaRepository;
@@ -106,6 +111,7 @@ public class CobroService {
                 ? null : request.getReferenciaPago().trim());
         cobro.setTotal(total);
         cobro.setCodigoQr(UUID.randomUUID());
+        cobro.setFechaCobro(LocalDateTime.now(ZONA));
         cobro = cobroRepository.save(cobro);
 
         // 6. Crear los detalles y actualizar obligaciones
@@ -164,6 +170,155 @@ public class CobroService {
         response.setDetalles(detalles);
         return response;
     }
+
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Map<String, Object> anularCobro(
+            UUID cobroId,
+            String motivo,
+            Jwt token) {
+
+        // 1. Validar permisos
+        UUID usuarioId = acceso.exigirColectorGeneral(token);
+
+        if (motivo == null || motivo.isBlank()) {
+            throw CobroException.invalid(
+                    "motivo",
+                    "El motivo de la anulación es obligatorio."
+            );
+        }
+
+        String motivoLimpio = motivo.strip();
+
+        if (motivoLimpio.length() > 500) {
+            throw CobroException.invalid(
+                    "motivo",
+                    "El motivo no puede superar los 500 caracteres."
+            );
+        }
+
+        // 2. Identificar y bloquear el turno
+        UUID turnoId = cobroRepository.buscarTurnoId(cobroId)
+                .orElseThrow(() ->
+                        CobroException.notFound("Cobro no encontrado.")
+                );
+
+        TurnoCaja turno = turnoCajaRepository.findByIdForUpdate(turnoId)
+                .orElseThrow(() ->
+                        CobroException.notFound("Turno de caja no encontrado.")
+                );
+
+        TurnoCajaService.exigirAbierto(turno);
+
+        // 3. Consultar y validar el cobro
+        Cobro cobro = cobroRepository.findById(cobroId)
+                .orElseThrow(() ->
+                        CobroException.notFound("Cobro no encontrado.")
+                );
+
+        if (cobro.getAnulado() != null) {
+            throw CobroException.conflict(
+                    "El cobro ya se encuentra anulado."
+            );
+        }
+
+        LocalDateTime ahora = LocalDateTime.now(ZONA)
+                .truncatedTo(ChronoUnit.MICROS);
+
+        if (cobro.getFechaCobro() == null
+                || !cobro.getFechaCobro().toLocalDate()
+                .equals(ahora.toLocalDate())) {
+
+            throw CobroException.conflict(
+                    "Solo se pueden anular cobros realizados el mismo día."
+            );
+        }
+
+        // 4. Bloquear las obligaciones relacionadas
+        List<UUID> obligacionesIds =
+                cobroRepository.buscarObligacionesIds(cobroId);
+
+        if (obligacionesIds.isEmpty()) {
+            throw CobroException.conflict(
+                    "El cobro no tiene obligaciones asociadas."
+            );
+        }
+
+        List<Obligacion> obligaciones =
+                obligacionRepository.findAllForUpdate(obligacionesIds);
+
+        if (obligaciones.size() != obligacionesIds.size()) {
+            throw CobroException.conflict(
+                    "No se encontraron todas las obligaciones del cobro."
+            );
+        }
+
+        for (Obligacion obligacion : obligaciones) {
+
+            if (!"PAGADA".equals(obligacion.getEstado())) {
+                throw CobroException.conflict(
+                        "Una de las obligaciones no se encuentra pagada."
+                );
+            }
+        }
+
+        List<DetalleCobro> detalles = cobro.getDetalles();
+
+        for (DetalleCobro detalle : detalles) {
+
+            if (!Boolean.TRUE.equals(detalle.getVigente())) {
+                throw CobroException.conflict(
+                        "El cobro contiene detalles que ya no están vigentes."
+                );
+            }
+        }
+
+        // 5. Invalidar los detalles
+        for (DetalleCobro detalle : detalles) {
+            detalle.setVigente(false);
+        }
+
+        detalleCobroRepository.saveAll(detalles);
+
+        // 6. Restablecer las obligaciones
+        for (Obligacion obligacion : obligaciones) {
+            obligacion.setEstado("PENDIENTE");
+        }
+
+        obligacionRepository.saveAll(obligaciones);
+
+        // 7. Marcar el cobro como anulado
+        cobro.setAnulado(ahora);
+        cobroRepository.saveAndFlush(cobro);
+
+        // 8. Registrar auditoría
+        auditoria.registrar(
+                usuarioId,
+                "ANULACION_COBRO",
+                "cobro",
+                cobroId,
+                Map.of(
+                        "motivo", motivoLimpio,
+                        "turnoCajaId", turnoId.toString(),
+                        "total", cobro.getTotal(),
+                        "medioPago", cobro.getMedioPago(),
+                        "obligacionesRestablecidas", obligaciones.size()
+                )
+        );
+
+        // 9. Responder
+        return Map.of(
+                "cobroId", cobroId,
+                "codigoQr", cobro.getCodigoQr(),
+                "estado", "ANULADO",
+                "anulado", ahora,
+                "montoAnulado", cobro.getTotal(),
+                "motivo", motivoLimpio,
+                "obligacionesRestablecidas", obligaciones.size()
+        );
+    }
+
+
 
     private void validarSolicitud(CobroRequest request) {
         if (request == null) {

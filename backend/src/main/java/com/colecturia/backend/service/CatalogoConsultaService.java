@@ -87,4 +87,6 @@ public class CatalogoConsultaService {
             throw CobroException.invalid("paginacion", "Usa una pagina entre 0 y 10000 y entre 1 y 50 resultados.");
         }
     }
+
+
 }

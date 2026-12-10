@@ -39,4 +39,14 @@ public class CatalogoConsultaController {
         return ResponseEntity.ok().header("Cache-Control", "no-store")
                 .body(catalogo.listarTarifas(arancelId, fecha, pagina, tamanio, token));
     }
+
+
+    public record EditarArancelRequest(
+            String nombre,
+            String descripcion
+    ) {}
+
+
+
+
 }
