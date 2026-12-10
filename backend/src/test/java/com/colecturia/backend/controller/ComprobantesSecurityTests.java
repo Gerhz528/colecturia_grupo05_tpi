@@ -1,6 +1,7 @@
 package com.colecturia.backend.controller;
 
 import com.colecturia.backend.SeguridadOidcConfig;
+import com.colecturia.backend.RevocacionTokenService;
 import com.colecturia.backend.dto.ComprobanteConsultaResponse;
 import com.colecturia.backend.exception.CobroExceptionHandler;
 import com.colecturia.backend.service.CobroService;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.*;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.test.context.ActiveProfiles;
@@ -51,11 +53,12 @@ class ComprobantesSecurityTests {
     static final UUID ID = UUID.fromString("10000000-0000-4000-8000-000000000003");
     @Autowired private WebApplicationContext context;
     @Autowired private ComprobanteService service;
+    @Autowired private RevocacionTokenService revocacion;
     @Autowired private KeyPair keys;
     private MockMvc mvc;
 
     @BeforeEach void prepare() {
-        reset(service);
+        reset(service, revocacion);
         when(service.verificar(ID)).thenReturn(Map.of("qr", ID, "estado", "VALIDO"));
         when(service.consultar(eq(ID), any())).thenReturn(new ComprobanteConsultaResponse(ID,ID,"IT-1","Persona sintetica",
                 "EFECTIVO",new BigDecimal("13.50"),LocalDateTime.of(2026,12,9,9,0),List.of(),"VALIDO",null,"https://example.invalid/qr/"+ID));
@@ -66,6 +69,7 @@ class ComprobantesSecurityTests {
     @Test void publicQrDoesNotRequireTokenAndDoesNotCache() throws Exception {
         mvc.perform(get("/api/v1/public/qr/"+ID)).andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.estado").value("VALIDO"));
+        verifyNoInteractions(revocacion);
     }
 
     @Test void publicQrErrorsKeepStatusAndStandardJson() throws Exception {
@@ -87,6 +91,22 @@ class ComprobantesSecurityTests {
         when(service.consultar(eq(ID),any())).thenThrow(com.colecturia.backend.exception.CobroException.forbidden("Comprobante ajeno"));
         mvc.perform(get("/api/v1/cobros/"+ID).header("Authorization","Bearer "+jwt(keys,Instant.now().plusSeconds(300))))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.error_code").value("ERR_ACCESO_DENEGADO"));
+    }
+
+    @Test void revokedTokenCannotReadReceipt() throws Exception {
+        when(revocacion.estaRevocado(any(Jwt.class))).thenReturn(true);
+        mvc.perform(get("/api/v1/cobros/"+ID).header("Authorization","Bearer "+jwt(keys,Instant.now().plusSeconds(300))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string("WWW-Authenticate","Bearer error=\"invalid_token\""));
+        verifyNoInteractions(service);
+    }
+
+    @Test void unavailableRedisPreventsPrivateReceiptAccess() throws Exception {
+        when(revocacion.estaRevocado(any(Jwt.class)))
+                .thenThrow(new DataAccessResourceFailureException("Redis sintetico no disponible"));
+        mvc.perform(get("/api/v1/cobros/"+ID).header("Authorization","Bearer "+jwt(keys,Instant.now().plusSeconds(300))))
+                .andExpect(status().isServiceUnavailable());
+        verifyNoInteractions(service);
     }
 
     @Test void receiptAndPdfStillRequireAuthentication() throws Exception {
@@ -128,6 +148,7 @@ class ComprobantesSecurityTests {
 
     private String jwt(KeyPair pair, Instant expires) throws Exception {
         var claims=new JWTClaimsSet.Builder().subject(ID.toString()).issuer(ISSUER).audience("colecturia-api")
+                .jwtID(UUID.randomUUID().toString())
                 .issueTime(Date.from(Instant.now().minusSeconds(3600))).expirationTime(Date.from(expires)).build();
         SignedJWT token=new SignedJWT(new JWSHeader(JWSAlgorithm.RS256),claims);
         token.sign(new RSASSASigner(pair.getPrivate())); return token.serialize();
@@ -141,6 +162,7 @@ class ComprobantesSecurityTests {
             decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(ISSUER)); return decoder;
         }
         @Bean ComprobanteService comprobantes() { return mock(ComprobanteService.class); }
+        @Bean RevocacionTokenService revocacion() { return mock(RevocacionTokenService.class); }
         @Bean CobroService cobros() { return mock(CobroService.class); }
         @Bean CobroController cobroController(CobroService c,ComprobanteService p) { return new CobroController(c,p); }
         @Bean VerificacionQrController qrController(ComprobanteService p) { return new VerificacionQrController(p); }

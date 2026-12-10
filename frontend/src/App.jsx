@@ -35,6 +35,7 @@ function PantallaAcceso() {
     </main>
   );
 }
+
 export default function App() {
   return (
     <BrowserRouter>

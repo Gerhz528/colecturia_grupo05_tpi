@@ -94,23 +94,94 @@ function BotonDeAcceso() {
     )
 }
 
+//-------------------------------------------------------------------
 function BotonCerrarSesion() {
     const auth = useAuth()
 
-    if (!auth.isAuthenticated) return null
+    const [cerrando, setCerrando] = useState(false)
+    const [error, setError] = useState(null)
+    const [revocacion, setRevocacion] = useState(null)
 
-    const cerrando = auth.activeNavigator === 'signoutRedirect'
+    async function cerrarSesion() {
+        if (cerrando) return
+
+        setCerrando(true)
+        setError(null)
+
+        try {
+            let confirmada = revocacion
+
+            if (!confirmada) {
+                const token = auth.user?.access_token
+
+                if (!token) {
+                    throw new Error('No hay un token disponible.')
+                }
+
+                const respuesta = await fetch(
+                    '/api/v1/sesion/logout',
+                    {
+                        method: 'POST',
+                        headers: {
+                            Authorization: `Bearer ${token}`
+                        }
+                    }
+                )
+
+                if (respuesta.status !== 204) {
+                    throw new Error(
+                        `No se pudo revocar el token (HTTP ${respuesta.status}).`
+                    )
+                }
+
+                confirmada = {
+                    idToken: auth.user?.id_token
+                }
+
+                setRevocacion(confirmada)
+            }
+
+            const resultado = await auth.signoutRedirect({
+                id_token_hint: confirmada.idToken
+            })
+
+            if (resultado === null) {
+                throw new Error(
+                    'El token fue revocado, pero no se pudo cerrar la sesión en Keycloak.'
+                )
+            }
+
+        } catch (error) {
+            setError(error.message)
+        } finally {
+            setCerrando(false)
+        }
+    }
+
+    if (!auth.isAuthenticated && !revocacion) {
+        return null
+    }
 
     return (
-        <button
-            type="button"
-            disabled={cerrando}
-            onClick={() => auth.signoutRedirect()}
-        >
-            {cerrando ? 'Cerrando sesión…' : 'Cerrar sesión'}
-        </button>
+        <div>
+            <button
+                type="button"
+                disabled={cerrando}
+                onClick={cerrarSesion}
+            >
+                {cerrando
+                    ? 'Cerrando sesión…'
+                    : revocacion
+                        ? 'Reintentar cierre de sesión'
+                        : 'Cerrar sesión'}
+            </button>
+
+            {error && <p role="alert">{error}</p>}
+        </div>
     )
 }
+
+//-----------------------------------------------------------------
 
 export default function AccesoColecturia() {
     if (!authority || !clientId) return null
