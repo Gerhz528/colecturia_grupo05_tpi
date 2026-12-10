@@ -6,12 +6,14 @@ import Cobros from './Colector/Cobros';
 import CierreCaja from './Colector/CierreCaja';
 import ComprobantesQR from './Colector/ComprobantesQR';
 import VerificarQR from './VerificarQR';
+import ConsultaCatalogo from './ColectorGeneral/ConsultaCatalogo';
 
 export default function App() {
   return <BrowserRouter><Routes><Route element={<MainLayout />}>
     <Route path="/inicio" element={<Inicio />} /><Route path="/inicio-general" element={<Inicio />} />
     <Route path="/colector/consultar" element={<ConsultaCuenta />} /><Route path="/caja/cobro" element={<Cobros />} />
     <Route path="/caja/comprobantes" element={<ComprobantesQR />} /><Route path="/caja/cierre" element={<CierreCaja />} />
+    <Route path="/admin/catalogo" element={<ConsultaCatalogo />} />
     <Route path="/verificar-qr/consulta" element={<VerificarQR />} /><Route path="/verificar-qr/:codigo" element={<VerificarQR />} />
   </Route><Route path="*" element={<Navigate to="/inicio" replace />} /></Routes></BrowserRouter>;
 }

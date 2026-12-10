@@ -22,6 +22,21 @@ El QR del PDF local apunta por defecto a `http://localhost:5173/verificar-qr/{UU
 
 El recorrido manual del navegador está descrito en [frontend/README.md](../frontend/README.md). Para la validación automática se añaden pruebas HTTP con el perfil local, verificando selección de operadores, propiedad del turno, persistencia, idempotencia, PDF/QR y cierre. La validación manual contra la base de trabajo debe realizarse aparte; no se considera completada solo por aprobar esas pruebas automáticas.
 
+## Consulta del catálogo de aranceles y tarifas
+
+El catálogo es de lectura. Reutiliza el operador existente del modo `dev-local` mediante `X-Operador-Local`; con OIDC utiliza el JWT y los roles locales existentes. Se requiere `COLECTOR` o `COLECTOR_GENERAL` activo, y no se necesita tener una caja abierta.
+
+| Método y ruta | Parámetros |
+| --- | --- |
+| `GET /api/v1/catalogo/aranceles` | `busqueda` (nombre, hasta 100 caracteres), `estado` (`TODOS`, `ACTIVOS`, `INACTIVOS`), `pagina` y `tamanio`. |
+| `GET /api/v1/catalogo/aranceles/{arancelId}/tarifas` | `fecha` opcional en formato `YYYY-MM-DD`, `pagina` y `tamanio`. |
+
+Las páginas comienzan en 0, el tamaño predeterminado es 20 y el máximo es 50. La búsqueda ignora mayúsculas y trata `%` y `_` como texto literal. La lista de aranceles devuelve `{items, pagina, tamanio, totalElementos, totalPaginas}`; cada elemento contiene `arancelId`, `nombre`, `descripcion` y `activo`.
+
+La consulta de tarifas añade `arancel` y `fechaConsulta`. Cada tarifa contiene `tarifaId`, `calidad`, `monto`, `vigenteDesde`, `vigenteHasta` y `vigencia`. Si no se envía fecha, se utiliza el día actual en `America/El_Salvador`. Las fechas inicial y final son inclusivas; una fecha final nula significa que no hay límite final. Se distingue `VIGENTE`, `FUTURA`, `VENCIDA` e `INCONSISTENTE` (fechas ausentes o rango invertido). Esta evaluación es por fechas: no convierte en activo al arancel ni calcula importes nuevos para obligaciones existentes.
+
+Un arancel sin tarifas devuelve 200 con una lista vacía. Un arancel inexistente devuelve 404 y los filtros o identificadores inválidos, 400, con el error estructurado de la API. Las respuestas usan `Cache-Control: no-store`. Estas consultas no crean registros ni actualizan importes y no cambian la estructura de la base.
+
 ## Requisitos
 
 - JDK 21 y `JAVA_HOME` apuntando a su carpeta de instalación.

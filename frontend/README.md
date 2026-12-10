@@ -9,7 +9,8 @@ Se incorporan las vistas de Katya desde `frontend-K`, incluidos los avances de A
 - La selección identifica al operador para las transacciones y la auditoría; no es autenticación. El adaptador del backend existe solamente bajo `dev-local` y se excluye cuando está activo `oidc`.
 - Consulta por carnet, apertura de caja, cobro, historial paginado, PDF, QR público y arqueo/cierre utilizan PostgreSQL a través de la API. Ya no usan las bases simuladas de las vistas.
 - La clave y el cuerpo de un cobro pendiente se conservan en el navegador hasta recibir confirmación. El reintento usa la misma clave y los mismos datos.
-- Los archivos de las demás vistas se conservan. Sus servicios de catálogos, anulaciones, reportes, administración y portal personal siguen pendientes y no se presentan como operaciones integradas.
+- `/admin/catalogo` consulta aranceles y tarifas reales. Permite buscar por nombre, filtrar activos/inactivos, paginar y evaluar la vigencia de las tarifas para una fecha. Se accede desde **Catálogo de aranceles** y no requiere abrir un turno.
+- Los archivos de las demás vistas se conservan. La creación y edición del catálogo, anulaciones, reportes, administración y portal personal siguen pendientes y no se presentan como operaciones integradas.
 - `AccesoColecturia.jsx` y los servicios OIDC/Redis de Gerson se conservan para retomar esa integración posteriormente.
 
 ## Prueba manual sobre la base de trabajo
@@ -22,6 +23,7 @@ Se incorporan las vistas de Katya desde `frontend-K`, incluidos los avances de A
 6. Pulsa **Ir a cobrar**, selecciona las obligaciones y el medio de pago. En efectivo indica cuánto recibiste; cheque y tarjeta requieren referencia. Confirma el cobro.
 7. Descarga el PDF, abre la verificación QR y consulta el historial. Recarga la cuenta: la obligación debe haber dejado de aparecer como pendiente.
 8. En **Cierre y arqueo**, cuenta el efectivo de los cobros del turno. Cheque y tarjeta se muestran aparte. Si hay diferencia, explica el motivo y confirma el cierre.
+9. En **Catálogo de aranceles**, busca un concepto y pulsa **Ver tarifas**. Revisa montos, calidad institucional y fechas. Cambia la fecha de consulta para comprobar las etiquetas `VIGENTE`, `VENCIDA` y `FUTURA`; `INCONSISTENTE` identifica un rango de fechas incorrecto. El estado activo/inactivo del arancel se muestra aparte. Si la base no tiene registros, la vista indica que no hay resultados.
 
 Los POST guardan registros en la base configurada en el backend. Antes de cobrar, utiliza una persona y obligación que el equipo haya destinado a la validación manual. No se agregan tablas ni migraciones en esta integración.
 
