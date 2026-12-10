@@ -111,6 +111,7 @@ class ComprobantesSecurityTests {
 
     @Test void receiptAndPdfStillRequireAuthentication() throws Exception {
         mvc.perform(get("/api/v1/cobros/"+ID)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/cobros/"+ID).header("X-Operador-Local",ID.toString())).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/cobros/"+ID+"/pdf")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/sesion/me")).andExpect(status().isUnauthorized());
         verifyNoInteractions(service);

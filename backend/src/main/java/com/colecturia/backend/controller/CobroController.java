@@ -3,6 +3,7 @@ package com.colecturia.backend.controller;
 import com.colecturia.backend.dto.CobroRequest;
 import com.colecturia.backend.dto.ComprobanteResponse;
 import com.colecturia.backend.dto.ComprobanteConsultaResponse;
+import com.colecturia.backend.dto.PaginaComprobantesResponse;
 import com.colecturia.backend.service.CobroService;
 import com.colecturia.backend.service.ComprobanteService;
 import org.springframework.http.MediaType;
@@ -47,6 +48,14 @@ public class CobroController {
                 .location(URI.create("/api/v1/cobros/" + comprobante.getCobroId()))
                 .header("Idempotency-Replayed", Boolean.toString(resultado.repetido()))
                 .body(comprobante);
+    }
+
+    @GetMapping
+    public ResponseEntity<PaginaComprobantesResponse> listar(@RequestParam(required = false) String carnet,
+            @RequestParam(defaultValue = "0") int pagina, @RequestParam(defaultValue = "20") int tamanio,
+            @AuthenticationPrincipal Jwt token) {
+        return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(comprobantes.listar(carnet, pagina, tamanio, token));
     }
 
     @GetMapping("/{cobroId}")

@@ -9,6 +9,7 @@ public class EstadoCuentaResponse {
     private String carnet;
     private String nombre;
     private String calidad;
+    private Boolean activo;
     private List<ObligacionDto> obligacionesPendientes;
     private BigDecimal totalDeuda;
     private boolean solvente;
@@ -21,6 +22,8 @@ public class EstadoCuentaResponse {
     public String getNombre() { return nombre; }
     public void setNombre(String nombre) { this.nombre = nombre; }
     public String getCalidad() { return calidad; }
+    public Boolean getActivo() { return activo; }
+    public void setActivo(Boolean activo) { this.activo = activo; }
     public void setCalidad(String calidad) { this.calidad = calidad; }
     public List<ObligacionDto> getObligacionesPendientes() { return obligacionesPendientes; }
     public void setObligacionesPendientes(List<ObligacionDto> obligacionesPendientes) { this.obligacionesPendientes = obligacionesPendientes; }

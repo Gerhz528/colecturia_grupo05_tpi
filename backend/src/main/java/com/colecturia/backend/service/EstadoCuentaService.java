@@ -4,9 +4,11 @@ import com.colecturia.backend.dto.EstadoCuentaResponse;
 import com.colecturia.backend.dto.ObligacionDto;
 import com.colecturia.backend.entity.Obligacion;
 import com.colecturia.backend.entity.Persona;
+import com.colecturia.backend.exception.CobroException;
 import com.colecturia.backend.repository.ObligacionRepository;
 import com.colecturia.backend.repository.PersonaRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
@@ -23,9 +25,10 @@ public class EstadoCuentaService {
         this.obligacionRepository = obligacionRepository;
     }
 
+    @Transactional(readOnly = true)
     public EstadoCuentaResponse consultarEstadoCuenta(UUID personaId) {
         Persona persona = personaRepository.findById(personaId)
-            .orElseThrow(() -> new RuntimeException("Persona no encontrada"));
+            .orElseThrow(() -> CobroException.notFound("Persona no encontrada"));
 
         List<Obligacion> pendientes = obligacionRepository.findPendientesByPersona(personaId);
 
@@ -48,9 +51,20 @@ public class EstadoCuentaService {
         response.setCarnet(persona.getCarnet());
         response.setNombre(persona.getNombre());
         response.setCalidad(persona.getCalidad());
+        response.setActivo(persona.getActivo());
         response.setObligacionesPendientes(dtos);
         response.setTotalDeuda(total);
         response.setSolvente(pendientes.isEmpty());
         return response;
+    }
+
+    @Transactional(readOnly = true)
+    public EstadoCuentaResponse buscarPorCarnet(String carnet) {
+        if (carnet == null || carnet.isBlank() || carnet.trim().length() > 20) {
+            throw CobroException.invalid("carnet", "Indica un carne o codigo institucional de hasta 20 caracteres.");
+        }
+        var persona = personaRepository.findByCarnetIgnoreCase(carnet.trim())
+                .orElseThrow(() -> CobroException.notFound("No se encontro una persona con ese codigo institucional."));
+        return consultarEstadoCuenta(persona.getId());
     }
 }

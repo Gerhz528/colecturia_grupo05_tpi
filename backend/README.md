@@ -1,5 +1,27 @@
 # Backend: ejecución local
 
+## Integración del navegador sin inicio de sesión
+
+El comando habitual `run-local.ps1` selecciona explícitamente `dev-local`, también si la terminal conservaba otro perfil. La selección se restaura al finalizar el script. Para ejecutar OIDC posteriormente, utiliza `-ApplicationProfile oidc` y la configuración real de Gerson.
+
+En `dev-local`, el backend escucha en `127.0.0.1:8081`. El frontend de Vite usa `http://localhost:5173` y envía `/api` al puerto 8081. Los operadores de caja se seleccionan explícitamente entre los usuarios activos existentes con rol `COLECTOR` o `COLECTOR_GENERAL`:
+
+| Método y ruta | Uso |
+| --- | --- |
+| `GET /api/v1/local/operadores` | Lista los operadores disponibles; existe solo con `dev-local` y sin `oidc`. |
+| `GET /api/v1/estado-cuenta?carnet=...` | Busca al titular por código institucional, ignorando mayúsculas. Requiere operador local o colector autenticado. |
+| `GET /api/v1/cobros?carnet=...&pagina=0&tamanio=20` | Historial de comprobantes. El carnet es opcional para colectores; el tamaño máximo es 50. |
+
+El navegador envía `X-Operador-Local: <usuario.id>` para las operaciones de desarrollo. El servidor comprueba que ese usuario exista, esté activo y tenga un rol de caja; utiliza ese id para la propiedad del turno, la idempotencia y la auditoría. No genera JWT ni toma roles del navegador. El adaptador local se excluye cuando está activo `oidc`; ese encabezado no autentica solicitudes OIDC.
+
+El listado devuelve `{items, pagina, tamanio, totalElementos, totalPaginas}`. Los miembros autenticados quedan limitados a sus propios comprobantes y no pueden consultar el catálogo de titulares por carnet. Estado de cuenta y solvencia por UUID comprueban también la propiedad de la persona para miembros. Las personas o comprobantes inexistentes devuelven 404 con el error estructurado; esto actualiza el antiguo 400 genérico de solvencia.
+
+Las consultas de cuenta, solvencia y operador comparten ahora los errores `{error_code, message, path, timestamp, details}` de cobros. Las consultas no crean personas, obligaciones ni usuarios. La integración no modifica la estructura de la base.
+
+El QR del PDF local apunta por defecto a `http://localhost:5173/verificar-qr/{UUID}`. `QR_PUBLIC_BASE_URL` conserva prioridad para un dominio acordado con el equipo.
+
+El recorrido manual del navegador está descrito en [frontend/README.md](../frontend/README.md). Para la validación automática se añaden pruebas HTTP con el perfil local, verificando selección de operadores, propiedad del turno, persistencia, idempotencia, PDF/QR y cierre. La validación manual contra la base de trabajo debe realizarse aparte; no se considera completada solo por aprobar esas pruebas automáticas.
+
 ## Requisitos
 
 - JDK 21 y `JAVA_HOME` apuntando a su carpeta de instalación.

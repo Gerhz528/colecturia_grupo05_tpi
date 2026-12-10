@@ -1,8 +1,8 @@
 package com.colecturia.backend.service;
 
-import com.colecturia.backend.RolUsuarioService;
 import com.colecturia.backend.dto.ComprobanteConsultaResponse;
 import com.colecturia.backend.dto.ComprobanteResponse;
+import com.colecturia.backend.dto.PaginaComprobantesResponse;
 import com.colecturia.backend.entity.Cobro;
 import com.colecturia.backend.exception.CobroException;
 import com.colecturia.backend.repository.CobroRepository;
@@ -14,6 +14,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
@@ -24,7 +26,7 @@ import tools.jackson.databind.ObjectMapper;
 public class ComprobanteService {
     private final CobroRepository cobros;
     private final UsuarioRepository usuarios;
-    private final RolUsuarioService roles;
+    private final IdentidadOperacionService identidades;
     private final CobroService consultaAnterior;
     private final AuditoriaCajaService auditoria;
     private final ComprobantePdfService pdf;
@@ -32,13 +34,13 @@ public class ComprobanteService {
     private final ObjectMapper json;
     private final String baseUrl;
 
-    public ComprobanteService(CobroRepository cobros, UsuarioRepository usuarios, RolUsuarioService roles,
+    public ComprobanteService(CobroRepository cobros, UsuarioRepository usuarios, IdentidadOperacionService identidades,
             CobroService consultaAnterior, AuditoriaCajaService auditoria, ComprobantePdfService pdf,
             JdbcTemplate jdbc, ObjectMapper json,
             @Value("${colecturia.comprobantes.verificacion-base-url:http://localhost:8081/api/v1/public/qr}") String baseUrl) {
         this.cobros = cobros;
         this.usuarios = usuarios;
-        this.roles = roles;
+        this.identidades = identidades;
         this.consultaAnterior = consultaAnterior;
         this.auditoria = auditoria;
         this.pdf = pdf;
@@ -54,8 +56,9 @@ public class ComprobanteService {
 
     @Transactional(readOnly = true)
     public ComprobanteConsultaResponse consultar(UUID cobroId, Jwt token) {
-        UUID usuarioId = identidad(token);
-        var asignados = roles.consultarRoles(token);
+        var actor = identidades.resolver(token);
+        UUID usuarioId = actor.usuarioId();
+        var asignados = actor.roles();
         if (!asignados.contains("COLECTOR") && !asignados.contains("COLECTOR_GENERAL") && !asignados.contains("MIEMBRO")) {
             throw CobroException.forbidden("Tu usuario no tiene permisos para consultar comprobantes.");
         }
@@ -70,6 +73,35 @@ public class ComprobanteService {
             }
         }
         return ComprobanteConsultaResponse.desde(datosOriginales(cobro), cobro.getAnulado(), url(cobro.getCodigoQr()));
+    }
+
+    @Transactional(readOnly = true)
+    public PaginaComprobantesResponse listar(String carnet, int pagina, int tamanio, Jwt token) {
+        var actor = identidades.resolver(token);
+        if (pagina < 0 || pagina > 10000 || tamanio < 1 || tamanio > 50) {
+            throw CobroException.invalid("paginacion", "Usa una pagina no negativa y entre 1 y 50 resultados.");
+        }
+        String codigo = carnet == null || carnet.isBlank() ? null : carnet.trim();
+        if (codigo != null && codigo.length() > 20) throw CobroException.invalid("carnet", "El codigo admite hasta 20 caracteres.");
+        var solicitud = PageRequest.of(pagina, tamanio, Sort.by(Sort.Direction.DESC, "fechaCobro", "id"));
+        org.springframework.data.domain.Page<Cobro> registros;
+        if (actor.esColector()) {
+            registros = codigo == null ? cobros.findAll(solicitud) : cobros.findByPersonaCarnetIgnoreCase(codigo, solicitud);
+        } else if (actor.roles().contains("MIEMBRO")) {
+            var usuario = usuarios.findById(actor.usuarioId())
+                    .orElseThrow(() -> CobroException.forbidden("Usuario local no habilitado."));
+            if (!Boolean.TRUE.equals(usuario.getActivo()) || usuario.getPersonaId() == null) {
+                throw CobroException.forbidden("Tu usuario no esta vinculado a una persona.");
+            }
+            // El miembro siempre queda limitado a su persona, independientemente del filtro recibido.
+            registros = cobros.findByPersonaId(usuario.getPersonaId(), solicitud);
+            if (codigo != null) throw CobroException.invalid("carnet", "El historial personal no admite otro titular.");
+        } else {
+            throw CobroException.forbidden("Tu usuario no tiene permisos para consultar comprobantes.");
+        }
+        return new PaginaComprobantesResponse(registros.getContent().stream()
+                .map(c -> ComprobanteConsultaResponse.desde(datosOriginales(c), c.getAnulado(), url(c.getCodigoQr()))).toList(),
+                pagina, tamanio, registros.getTotalElements(), registros.getTotalPages());
     }
 
     @Transactional(readOnly = true)
@@ -117,17 +149,6 @@ public class ComprobanteService {
             throw new IllegalStateException("La copia del comprobante no coincide con el cobro");
         }
         return original;
-    }
-
-    private UUID identidad(Jwt token) {
-        if (token == null) throw CobroException.unauthenticated();
-        try {
-            UUID id = UUID.fromString(token.getSubject());
-            if (!id.toString().equals(token.getSubject())) throw new IllegalArgumentException();
-            return id;
-        } catch (IllegalArgumentException | NullPointerException ex) {
-            throw CobroException.forbidden("La identidad no corresponde a un usuario local valido.");
-        }
     }
 
     private String url(UUID qr) { return baseUrl + "/" + qr; }

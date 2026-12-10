@@ -59,7 +59,7 @@ try {
     $env:RUN_CAJA_POSTGRES_ISOLATED = 'true'
     $env:CAJA_ISOLATED_DATA_DIRECTORY = $dataDirectory
     Write-Host "Ejecutando las pruebas en PostgreSQL aislado, puerto $Port."
-    & .\mvnw.cmd --batch-mode --no-transfer-progress '-Dtest=CobroServiceTests,CobroControllerTests,AccesoCajaServiceTests,IdempotenciaCobroServiceTests,TurnoCajaControllerTests,CobroPostgresIT,CajaPostgresIT,ComprobantePdfServiceTests,ComprobantesSecurityTests,ComprobantePostgresIT' '-Dsurefire.useManifestOnlyJar=false' test
+    & .\mvnw.cmd --batch-mode --no-transfer-progress '-Dtest=CobroServiceTests,CobroControllerTests,AccesoCajaServiceTests,IdempotenciaCobroServiceTests,TurnoCajaControllerTests,CobroPostgresIT,CajaPostgresIT,ComprobantePdfServiceTests,ComprobantesSecurityTests,ComprobantePostgresIT,IdentidadOperacionServiceTests,IntegracionLocalPostgresIT' '-Dsurefire.useManifestOnlyJar=false' test
     if ($LASTEXITCODE -ne 0) { throw "Las pruebas terminaron con codigo $LASTEXITCODE." }
 }
 finally {

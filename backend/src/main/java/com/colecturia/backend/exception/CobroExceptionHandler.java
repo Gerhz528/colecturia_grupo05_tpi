@@ -3,6 +3,9 @@ package com.colecturia.backend.exception;
 import com.colecturia.backend.controller.CobroController;
 import com.colecturia.backend.controller.TurnoCajaController;
 import com.colecturia.backend.controller.VerificacionQrController;
+import com.colecturia.backend.controller.EstadoCuentaController;
+import com.colecturia.backend.controller.SolvenciaController;
+import com.colecturia.backend.controller.OperadorLocalController;
 import jakarta.validation.ConstraintViolationException;
 import java.time.Instant;
 import java.util.Map;
@@ -29,7 +32,8 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes = {CobroController.class, TurnoCajaController.class, VerificacionQrController.class})
+@RestControllerAdvice(assignableTypes = {CobroController.class, TurnoCajaController.class, VerificacionQrController.class,
+        EstadoCuentaController.class, SolvenciaController.class, OperadorLocalController.class})
 public class CobroExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(CobroException.class)

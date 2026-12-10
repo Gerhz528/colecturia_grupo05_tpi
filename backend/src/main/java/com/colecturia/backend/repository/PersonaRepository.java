@@ -7,4 +7,5 @@ import java.util.UUID;
 
 public interface PersonaRepository extends JpaRepository<Persona, UUID> {
     Optional<Persona> findByCarnet(String carnet);
+    Optional<Persona> findByCarnetIgnoreCase(String carnet);
 }

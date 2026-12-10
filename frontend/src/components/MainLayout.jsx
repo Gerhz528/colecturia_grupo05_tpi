@@ -1,356 +1,40 @@
-import { useState, useEffect } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { useAuthStore, USUARIOS_PRUEBA } from '../store/authStore';
+import { useEffect, useState } from 'react';
+import { NavLink, Outlet } from 'react-router-dom';
+import { solicitar } from '../apis/colecturia';
+import { useAuthStore } from '../store/authStore';
 
-const GRUPOS_NAVEGACION = [
-  {
-    titulo: 'General',
-    items: [
-      {
-        nombre: 'Panel Principal',
-        ruta: '/inicio',
-        cu: 'CU-05',
-        roles: ['MIEMBRO', 'COLECTOR', 'COLECTOR_GENERAL', 'ADMIN_TECNICO'],
-        offline: true,
-      },
-    ],
-  },
-  {
-    titulo: 'Mi Portal Universitario',
-    items: [
-      {
-        nombre: 'Mi Estado de Cuenta',
-        ruta: '/mi-cuenta',
-        cu: 'CU-01',
-        roles: ['MIEMBRO'],
-        offline: true,
-      },
-      {
-        nombre: 'Mis Comprobantes',
-        ruta: '/mis-comprobantes',
-        cu: 'CU-03',
-        roles: ['MIEMBRO'],
-        offline: true,
-      },
-      {
-        nombre: 'Comprobante QR',
-        ruta: '/verificar-qr/consulta',
-        cu: 'CU-03',
-        roles: ['MIEMBRO'],
-        offline: false,
-      },
-      {
-        nombre: 'Historial Caché Offline',
-        ruta: '/historial-offline',
-        cu: 'CU-09',
-        roles: ['MIEMBRO', 'COLECTOR', 'COLECTOR_GENERAL'],
-        offline: true,
-      },
-    ],
-  },
-  {
-    titulo: 'Operación de Caja',
-    items: [
-      {
-        nombre: 'Consultar Cuenta Titular',
-        ruta: '/colector/consultar',
-        cu: 'CU-01',
-        roles: ['COLECTOR', 'COLECTOR_GENERAL'],
-        offline: true,
-      },
-      {
-        nombre: 'Registrar Cobro en Caja',
-        ruta: '/caja/cobro',
-        cu: 'CU-02',
-        roles: ['COLECTOR', 'COLECTOR_GENERAL'],
-        offline: false,
-      },
-      {
-        nombre: 'Comprobantes QR Público',
-        ruta: '/caja/comprobantes',
-        cu: 'CU-03',
-        roles: ['COLECTOR', 'COLECTOR_GENERAL'],
-        offline: true,
-      },
-      {
-        nombre: 'Cierre y Arqueo Diario',
-        ruta: '/caja/cierre',
-        cu: 'CU-11',
-        roles: ['COLECTOR', 'COLECTOR_GENERAL'],
-        offline: false,
-      },
-      {
-        nombre: 'Anular Pago del Día',
-        ruta: '/caja/anulaciones',
-        cu: 'CU-12',
-        roles: ['COLECTOR_GENERAL'],
-        offline: false,
-      },
-    ],
-  },
-  {
-    titulo: 'Gestión y Administración',
-    items: [
-      {
-        nombre: 'Catálogo de Aranceles',
-        ruta: '/admin/catalogo',
-        cu: 'CU-06',
-        roles: ['COLECTOR_GENERAL'],
-        offline: false,
-      },
-      {
-        nombre: 'Reportes de Recaudación',
-        ruta: '/reportes/recaudacion',
-        cu: 'CU-07',
-        roles: ['COLECTOR_GENERAL', 'ADMIN_TECNICO'],
-        offline: false,
-      },
-      {
-        nombre: 'Usuarios y Roles RBAC',
-        ruta: '/admin/usuarios-roles',
-        cu: 'CU-06',
-        roles: ['ADMIN_TECNICO'],
-        offline: false,
-      },
-      {
-        nombre: 'Monitor de Entorno',
-        ruta: '/admin/sistema',
-        cu: 'CU-08',
-        roles: ['ADMIN_TECNICO'],
-        offline: false,
-      },
-    ],
-  },
-];
-
-const obtenerSubtituloPortal = (roles = []) => {
-  if (roles.length > 1 && roles.includes('ADMIN_TECNICO') && roles.includes('COLECTOR')) {
-    return 'Modo Desarrollo · Multi-Rol';
-  }
-  if (roles.includes('ADMIN_TECNICO')) return 'Administración Técnica';
-  if (roles.includes('COLECTOR_GENERAL')) return 'Colecturía General';
-  if (roles.includes('COLECTOR')) return 'Colecturía · Cajas';
-  return 'Portal Universitario';
-};
+const rutas = [['/inicio', 'Panel principal'], ['/colector/consultar', 'Consultar cuenta titular'],
+  ['/caja/cobro', 'Registrar cobro y abrir caja'], ['/caja/comprobantes', 'Consultar comprobantes'],
+  ['/caja/cierre', 'Cierre y arqueo de caja'], ['/verificar-qr/consulta', 'Verificar QR público']];
 
 export default function MainLayout() {
-  const navigate = useNavigate();
-  const { usuario, seleccionarUsuarioPrueba, cerrarSesion } = useAuthStore();
-  const [enLinea, setEnLinea] = useState(navigator.onLine);
-  const [menuMovilAbierto, setMenuMovilAbierto] = useState(false);
-
+  const { usuario, operadores, seleccionarOperador } = useAuthStore();
+  const [error, cambiarError] = useState('');
+  const [cargando, cambiarCarga] = useState(true);
   useEffect(() => {
-    const onOnline = () => setEnLinea(true);
-    const onOffline = () => setEnLinea(false);
-    window.addEventListener('online', onOnline);
-    window.addEventListener('offline', onOffline);
-    return () => {
-      window.removeEventListener('online', onOnline);
-      window.removeEventListener('offline', onOffline);
-    };
+    const controlador = new AbortController();
+    solicitar('/local/operadores', { publica: true, signal: controlador.signal })
+      .then((lista) => useAuthStore.getState().cargarOperadores(lista))
+      .catch((e) => { if (e.name !== 'AbortError') cambiarError(e.message); })
+      .finally(() => { if (!controlador.signal.aborted) cambiarCarga(false); });
+    return () => controlador.abort();
   }, []);
-
-  const rolesUsuario = usuario?.roles || [];
-  const tienePermiso = (rolesPermitidos) =>
-    rolesPermitidos.some((rol) => rolesUsuario.includes(rol));
-
-  const claveActual =
-    Object.keys(USUARIOS_PRUEBA).find(
-      (k) => USUARIOS_PRUEBA[k].codigo === usuario?.codigo
-    ) || 'ESTUDIANTE';
-
-  const handleLogout = () => {
-    cerrarSesion();
-    navigate('/login');
-  };
-
-  return (
-    <div className="flex min-h-screen bg-slate-100 text-slate-800">
-      {menuMovilAbierto && (
-        <div
-          onClick={() => setMenuMovilAbierto(false)}
-          className="fixed inset-0 z-20 bg-slate-900/50 lg:hidden"
-        />
-      )}
-
-      {/* MENÚ LATERAL IZQUIERDO */}
-      <aside
-        className={`fixed inset-y-0 left-0 z-30 flex w-72 flex-col bg-slate-900 text-slate-100 transition-transform duration-200 lg:static lg:translate-x-0 ${
-          menuMovilAbierto ? 'translate-x-0' : '-translate-x-full'
-        }`}
-      >
-        <div className="flex items-center justify-between border-b border-slate-800 bg-red-950 px-5 py-4">
-          <div>
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-red-300">
-              Universidad de El Salvador
-            </span>
-            <h1 className="text-base font-bold text-white">
-              {obtenerSubtituloPortal(rolesUsuario)}
-            </h1>
-          </div>
-          <button
-            type="button"
-            onClick={() => setMenuMovilAbierto(false)}
-            className="rounded p-1 text-red-200 hover:bg-red-900 lg:hidden"
-          >
-            ✕
-          </button>
-        </div>
-
-        {/* Opciones filtradas por usuario.roles */}
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
-          {GRUPOS_NAVEGACION.map((grupo) => {
-            const itemsVisibles = grupo.items.filter((item) => tienePermiso(item.roles));
-            if (itemsVisibles.length === 0) return null;
-
-            return (
-              <div key={grupo.titulo}>
-                <p className="mb-1.5 px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  {grupo.titulo}
-                </p>
-                <ul className="space-y-1">
-                  {itemsVisibles.map((item) => {
-                    const bloqueadoOffline = !enLinea && !item.offline;
-
-                    if (bloqueadoOffline) {
-                      return (
-                        <li
-                          key={`${grupo.titulo}-${item.nombre}`}
-                          className="flex items-center justify-between rounded-lg px-3 py-2 text-xs text-slate-500 cursor-not-allowed"
-                          title="Requiere conexión a internet"
-                        >
-                          <span>{item.nombre}</span>
-                          <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px]">
-                            Sin red
-                          </span>
-                        </li>
-                      );
-                    }
-
-                    return (
-                      <li key={`${grupo.titulo}-${item.nombre}`}>
-                        <NavLink
-                          to={item.ruta}
-                          onClick={() => setMenuMovilAbierto(false)}
-                          className={({ isActive }) =>
-                            `flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition ${
-                              isActive
-                                ? 'bg-red-800 text-white shadow-sm'
-                                : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                            }`
-                          }
-                        >
-                          <span>{item.nombre}</span>
-                          <span className="font-mono text-[10px] opacity-70">{item.cu}</span>
-                        </NavLink>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            );
-          })}
-        </nav>
-
-        {/* Selector de perfiles reales de prueba */}
-        <div className="border-t border-slate-800 bg-slate-950 p-3">
-          <label
-            htmlFor="selector-perfil-dev"
-            className="mb-1 block text-[11px] font-semibold uppercase text-amber-400"
-          >
-            Probar Perfil de Usuario:
-          </label>
-          <select
-            id="selector-perfil-dev"
-            value={claveActual}
-            onChange={(e) => {
-              seleccionarUsuarioPrueba(e.target.value);
-              navigate('/inicio');
-            }}
-            className="w-full rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white focus:border-red-500 focus:outline-none"
-          >
-            <option value="SUPERUSUARIO_DEV">★ Superusuario Dev (Todos los roles)</option>
-            <option value="ESTUDIANTE">Estudiante (Calidad: ESTUDIANTE · MIEMBRO)</option>
-            <option value="DOCENTE">Docente (Calidad: DOCENTE · MIEMBRO)</option>
-            <option value="COLECTOR">Colector Caja (Calidad: EMPLEADO · COLECTOR)</option>
-            <option value="COLECTOR_GENERAL">Colector General (AUTORIDAD · COLECTOR_GENERAL)</option>
-            <option value="ADMIN_TECNICO">Admin Técnico (EMPLEADO · ADMIN_TECNICO)</option>
-          </select>
-        </div>
-      </aside>
-
-      {/* COLUMNA DERECHA */}
-      <div className="flex flex-1 flex-col min-w-0">
-        <header className="sticky top-0 z-10 flex h-16 items-center justify-between border-b border-slate-200 bg-white px-4 shadow-sm lg:px-6">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setMenuMovilAbierto(true)}
-              className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
-              aria-label="Abrir menú"
-            >
-              ☰
-            </button>
-            <span className="hidden text-sm font-semibold text-slate-700 sm:inline">
-              Sistema de Recaudación de Ingresos
-            </span>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${
-                enLinea
-                  ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
-                  : 'bg-amber-50 text-amber-700 ring-1 ring-amber-200'
-              }`}
-            >
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  enLinea ? 'bg-emerald-500' : 'bg-amber-500'
-                }`}
-              />
-              {enLinea ? 'En línea' : 'Offline PWA'}
-            </span>
-
-            <div className="hidden text-right md:block">
-              <p className="text-xs font-bold text-slate-800">{usuario?.nombre}</p>
-              <p className="text-[11px] text-slate-500">
-                {usuario?.codigo} · Calidad: <strong className="text-slate-700">{usuario?.calidad}</strong> · Rol:{' '}
-                <strong className="text-red-800">{rolesUsuario.join(', ')}</strong>
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleLogout}
-              title="Cerrar sesión del sistema"
-              className="group inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50/70 px-3.5 py-1.5 text-xs font-semibold text-rose-800 shadow-xs transition-all duration-150 hover:border-rose-600 hover:bg-rose-600 hover:text-white active:scale-95 cursor-pointer"
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5"
-              >
-                <path d="M13 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7" />
-                <path d="M10 12h10" />
-                <path d="m17 8 4 4-4 4" />
-              </svg>
-              <span>Cerrar Sesión</span>
-            </button>
-          </div>
-        </header>
-
-        <main className="flex-1 p-4 lg:p-6">
-          <div className="mx-auto max-w-6xl">
-            <Outlet />
-          </div>
-        </main>
-      </div>
-    </div>
-  );
+  return <div className="min-h-screen bg-slate-100 text-slate-800 lg:flex">
+    <aside className="bg-slate-900 text-slate-100 lg:w-72 lg:shrink-0">
+      <div className="bg-red-950 px-5 py-5"><p className="text-xs uppercase text-red-200">Universidad de El Salvador</p><h1 className="text-xl font-bold">Colecturía</h1></div>
+      <nav aria-label="Navegación principal" className="flex flex-wrap gap-1 p-3 lg:flex-col">{rutas.map(([ruta, nombre]) => <NavLink key={ruta} to={ruta}
+        className={({ isActive }) => `rounded-lg px-3 py-3 text-sm ${isActive ? 'bg-red-800 text-white' : 'text-slate-200 hover:bg-slate-800'}`}>{nombre}</NavLink>)}</nav>
+      <div className="px-5 pb-5 text-xs text-slate-400"><p className="mb-2 font-semibold uppercase">Módulos pendientes de integración</p><p>Catálogos, anulaciones, reportes, administración y portal personal.</p></div>
+    </aside>
+    <div className="min-w-0 flex-1"><header className="border-b border-slate-200 bg-white px-5 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-3"><p className="font-semibold">Sistema de Recaudación de Ingresos</p>
+        <label className="flex flex-wrap items-center gap-2 text-sm">Operador de caja<select aria-label="Operador de caja" value={usuario?.id || ''} onChange={(e) => seleccionarOperador(e.target.value)} disabled={cargando}
+          className="max-w-full rounded-lg border border-slate-300 p-2"><option value="">{cargando ? 'Cargando usuarios…' : 'Seleccionar usuario existente'}</option>
+          {operadores.map((op) => <option key={op.id} value={op.id}>{op.nombre} ({op.username})</option>)}</select></label></div>
+      <p className="mt-2 text-xs text-slate-500">Modo local sin inicio de sesión · Las operaciones se guardan en PostgreSQL a nombre del operador seleccionado.</p>
+      {usuario && <p className="mt-1 text-xs text-slate-600">{usuario.roles.join(' · ')}</p>}
+      {error && <p role="alert" className="mt-3 text-sm text-rose-800">No se pudieron cargar los operadores: {error} Revisa el backend y el perfil dev-local.</p>}
+      {!cargando && !error && !operadores.length && <p role="alert" className="mt-3 text-sm text-amber-900">La base no contiene usuarios activos con rol COLECTOR o COLECTOR_GENERAL. Debemos habilitar uno existente antes de registrar cobros.</p>}
+    </header><main className="mx-auto max-w-6xl space-y-5 p-4 lg:p-7"><Outlet /></main></div>
+  </div>;
 }

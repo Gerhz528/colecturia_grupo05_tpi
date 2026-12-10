@@ -10,13 +10,18 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.beans.factory.ObjectProvider;
+import com.colecturia.backend.repository.UsuarioRepository;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class AccesoCajaServiceTests {
     private final RolUsuarioService roles = mock(RolUsuarioService.class);
-    private final AccesoCajaService acceso = new AccesoCajaService(roles);
+    @SuppressWarnings("unchecked")
+    private final ObjectProvider<OperadorLocalService> local = mock(ObjectProvider.class);
+    private final AccesoCajaService acceso = new AccesoCajaService(
+            new IdentidadOperacionService(roles, local, mock(UsuarioRepository.class)));
 
     @Test
     void requiresJwtFromExistingLogin() {
