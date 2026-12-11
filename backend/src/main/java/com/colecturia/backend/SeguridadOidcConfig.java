@@ -10,7 +10,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 
 @Configuration
-@Profile("oidc")
+@Profile("oidc & !campus")
 public class SeguridadOidcConfig {
 
     @Bean

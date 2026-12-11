@@ -6,12 +6,9 @@ import { VitePWA } from 'vite-plugin-pwa'
 // https://vite.dev/config/
 export default defineConfig({
     server: {
-        host: '127.0.0.1',
+        host: '10.77.5.14',
         port: 5173,
         strictPort: true,
-        proxy: {
-            '/api': 'http://127.0.0.1:8081',
-        },
     },
   devtools: {
     // Remove this `apply` property to enable devtools for build as well
