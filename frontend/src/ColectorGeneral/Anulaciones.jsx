@@ -1,94 +1,9 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useAuthStore } from '../store/authStore';
+import { solicitar } from '../apis/colecturia';
+import { useApiConsulta } from '../hooks/useApiConsulta';
 
-// Cobros de la jornada actual (luego viene de GET /api/caja/cobros-dia)
-const COBROS_JORNADA_INICIAL = [
-  {
-    cobro_id: 1045,
-    qr: '990e8400-e29b-41d4-a716-446655440010',
-    fecha: '09/12/2026',
-    hora: '03:42:15 p. m.',
-    caja: 'CAJA-01',
-    turno_id: 14,
-    estado_turno: 'ABIERTA',
-    cajero_nombre: 'María Elena Vásquez',
-    cajero_codigo: 'C-0102',
-    titular_codigo: 'HC21011',
-    titular_nombre: 'Hector Alejandro Castro',
-    titular_calidad: 'ESTUDIANTE',
-    medio: 'EFECTIVO',
-    importe: 10.0,
-    estado: 'VALIDO',
-    detalles: [{ id: 'D-201', concepto: 'Matrícula Ciclo II-2026', monto: 10.0 }],
-    auditoria_anulacion: null,
-  },
-  {
-    cobro_id: 1044,
-    qr: '990e8400-e29b-41d4-a716-446655440011',
-    fecha: '09/12/2026',
-    hora: '02:58:04 p. m.',
-    caja: 'CAJA-02',
-    turno_id: 15,
-    estado_turno: 'ABIERTA',
-    cajero_nombre: 'José Luis Hernández',
-    cajero_codigo: 'C-0108',
-    titular_codigo: 'RP21022',
-    titular_nombre: 'Katya Raquel Raymundo Pérez',
-    titular_calidad: 'ESTUDIANTE',
-    medio: 'TARJETA',
-    importe: 11.0,
-    estado: 'VALIDO',
-    detalles: [
-      { id: 'D-202', concepto: 'Matrícula Ciclo II-2026', monto: 10.0 },
-      { id: 'D-203', concepto: 'Multa Biblioteca (4 días)', monto: 1.0 },
-    ],
-    auditoria_anulacion: null,
-  },
-  {
-    cobro_id: 1041,
-    qr: '990e8400-e29b-41d4-a716-446655440012',
-    fecha: '09/12/2026',
-    hora: '11:15:30 a. m.',
-    caja: 'CAJA-03',
-    turno_id: 12,
-    estado_turno: 'CERRADA',
-    cajero_nombre: 'Ana Patricia Gómez',
-    cajero_codigo: 'C-0114',
-    titular_codigo: 'P-00004',
-    titular_nombre: 'Ing. Carlos Alberto Mendoza',
-    titular_calidad: 'DOCENTE',
-    medio: 'EFECTIVO',
-    importe: 5.0,
-    estado: 'VALIDO',
-    detalles: [{ id: 'D-204', concepto: 'Reposición de Carné (Docente)', monto: 5.0 }],
-    auditoria_anulacion: null,
-  },
-  {
-    cobro_id: 1038,
-    qr: '550e8400-e29b-41d4-a716-446655440002',
-    fecha: '09/12/2026',
-    hora: '09:20:00 a. m.',
-    caja: 'CAJA-01',
-    turno_id: 14,
-    estado_turno: 'ABIERTA',
-    cajero_nombre: 'María Elena Vásquez',
-    cajero_codigo: 'C-0102',
-    titular_codigo: 'P-00004',
-    titular_nombre: 'Ing. Carlos Alberto Mendoza',
-    titular_calidad: 'DOCENTE',
-    medio: 'TARJETA',
-    importe: 5.0,
-    estado: 'ANULADO',
-    detalles: [{ id: 'D-205', concepto: 'Reposición de Carné (Docente)', monto: 5.0 }],
-    auditoria_anulacion: {
-      causal: 'ERROR_ARANCEL',
-      motivo: 'Se cobró arancel duplicado reportado de inmediato en ventanilla.',
-      supervisor_nombre: 'Lic. Roberto Sandoval',
-      supervisor_codigo: 'CG-01',
-      fecha_hora: '09/12/2026, 09:32:10 a. m.',
-    },
-  },
-];
+
 
 const CAUSALES_ANULACION = [
   { value: 'ERROR_ARANCEL', label: 'Error en selección de arancel o concepto cobrado' },
@@ -98,14 +13,36 @@ const CAUSALES_ANULACION = [
   { value: 'RECHAZO_POS', label: 'Reverso o fallo de confirmación en terminal bancaria POS' },
 ];
 
+function fechaActual() {
+  const partes = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/El_Salvador',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(new Date());
+
+  const obtener = tipo =>
+      partes.find(p => p.type === tipo).value;
+
+  return `${obtener('year')}-${obtener('month')}-${obtener('day')}`;
+}
+
 export default function Anulaciones() {
+  const operadorId = useAuthStore(state => state.usuario?.id);
+
+  return <AnulacionesContenido key={operadorId || 'sin-operador'} />;
+      }
+function AnulacionesContenido() {
   const usuario = useAuthStore((state) => state.usuario);
   const [enLinea, setEnLinea] = useState(navigator.onLine);
-  const [cobros, setCobros] = useState(COBROS_JORNADA_INICIAL);
+  const [guardando, setGuardando] = useState(false);
+  const [pagina, setPagina] = useState(0);
 
   // Filtros
   const [busqueda, setBusqueda] = useState('');
-  const [filtroCaja, setFiltroCaja] = useState('TODAS');
+
+  const [filtroMedio, setFiltroMedio] = useState('TODOS');
+
   const [filtroEstado, setFiltroEstado] = useState('TODOS');
 
   // Estado del modal/panel de anulación
@@ -130,27 +67,66 @@ export default function Anulaciones() {
   const roles = usuario?.roles || [];
   const esColectorGeneral = roles.includes('COLECTOR_GENERAL');
 
+
+  const consulta = useApiConsulta(
+      esColectorGeneral && enLinea
+          ? `/cobros?pagina=${pagina}&tamanio=20`
+          : null
+  );
+
+  const cobros = useMemo(() => {
+    return (consulta.datos?.items || []).map(c => ({
+      cobro_id: c.cobroId,
+      qr: c.codigoQr,
+      fecha: c.fechaCobro?.slice(0, 10) || '',
+      hora: c.fechaCobro?.slice(11, 19) || '',
+      titular_codigo: c.carnet || '',
+      titular_nombre: c.nombrePersona || '',
+      medio: c.medioPago,
+      importe: Number(c.total),
+      estado: c.estado,
+      anulado: c.anulado,
+
+      detalles: (c.detalles || []).map((d, i) => ({
+        id: i,
+        concepto: d.arancel,
+        monto: Number(d.monto)
+      }))
+    }));
+  }, [consulta.datos]);
+
+
+
   const cobrosFiltrados = useMemo(() => {
-    const q = busqueda.trim().toLowerCase();
-    const soloNumero = busqueda.trim().replace(/^#/, '');
 
-    return cobros.filter((c) => {
-      const cumpleCaja = filtroCaja === 'TODAS' || c.caja === filtroCaja;
-      const cumpleEstado = filtroEstado === 'TODOS' || c.estado === filtroEstado;
-      if (!q) return cumpleCaja && cumpleEstado;
+    const q = busqueda.trim()
+        .replace(/^#/, '')
+        .toLowerCase();
 
-      const coincideNum = String(c.cobro_id).includes(soloNumero);
-      const coincideCarnet = c.titular_codigo.toLowerCase().includes(q);
-      const coincideNombre = c.titular_nombre.toLowerCase().includes(q);
-      const coincideUUID = c.qr.toLowerCase().includes(q);
+    return cobros.filter(c => {
 
-      return (
-        cumpleCaja &&
-        cumpleEstado &&
-        (coincideNum || coincideCarnet || coincideNombre || coincideUUID)
-      );
+      const cumpleMedio =
+          filtroMedio === 'TODOS' ||
+          c.medio === filtroMedio;
+
+      const cumpleEstado =
+          filtroEstado === 'TODOS' ||
+          c.estado === filtroEstado;
+
+      const coincideBusqueda =
+          !q ||
+          String(c.cobro_id).toLowerCase().includes(q) ||
+          c.titular_codigo.toLowerCase().includes(q) ||
+          c.titular_nombre.toLowerCase().includes(q) ||
+          c.qr.toLowerCase().includes(q);
+
+      return cumpleMedio &&
+          cumpleEstado &&
+          coincideBusqueda;
     });
-  }, [cobros, busqueda, filtroCaja, filtroEstado]);
+
+  }, [cobros, busqueda, filtroMedio, filtroEstado]);
+
 
   const abrirPanelAnulacion = (recibo) => {
     setReciboSeleccionado(recibo);
@@ -161,65 +137,94 @@ export default function Anulaciones() {
     setAlertaExito(null);
   };
 
-  const ejecutarAnulacion = (e) => {
+
+  const ejecutarAnulacion = async (e) => {
+
     e.preventDefault();
     setErrorForm('');
 
+    if (guardando || !reciboSeleccionado) return;
+
     if (!esColectorGeneral) {
-      setErrorForm('Acceso denegado: Solo el perfil COLECTOR_GENERAL puede ejecutar anulaciones.');
+      setErrorForm(
+          'Solo el Colector General puede realizar anulaciones.'
+      );
       return;
     }
 
     if (!enLinea) {
-      setErrorForm('No es posible anular comprobantes sin conexión a internet.');
+      setErrorForm(
+          'No es posible anular comprobantes sin conexión.'
+      );
       return;
     }
 
-    if (reciboSeleccionado.estado_turno !== 'ABIERTA') {
-      setErrorForm('La caja correspondiente ya realizó cierre de turno. No procede anulación directa.');
+    if (reciboSeleccionado.estado !== 'VALIDO') {
+      setErrorForm('El comprobante ya no es válido.');
+      return;
+    }
+
+    if (reciboSeleccionado.fecha !== fechaActual()) {
+      setErrorForm(
+          'Solo se pueden anular cobros del día actual.'
+      );
       return;
     }
 
     if (motivoDetalle.trim().length < 15) {
-      setErrorForm('Debes ingresar una justificación detallada de al menos 15 caracteres para auditoría.');
+      setErrorForm(
+          'Debes ingresar una justificación de al menos 15 caracteres.'
+      );
       return;
     }
 
     if (!confirmacionCheck) {
-      setErrorForm('Debes marcar la casilla de confirmación antes de revocar el comprobante.');
+      setErrorForm(
+          'Debes marcar la casilla de confirmación.'
+      );
       return;
     }
 
-    const fechaHoraActual = new Date().toLocaleString('es-SV');
-    const registroAuditoria = {
-      causal,
-      motivo: motivoDetalle.trim(),
-      supervisor_nombre: usuario?.nombre || 'Lic. Roberto Sandoval',
-      supervisor_codigo: usuario?.codigo || 'CG-01',
-      fecha_hora: fechaHoraActual,
-    };
+    setGuardando(true);
 
-    setCobros((prev) =>
-      prev.map((item) =>
-        item.cobro_id === reciboSeleccionado.cobro_id
-          ? {
-              ...item,
-              estado: 'ANULADO',
-              auditoria_anulacion: registroAuditoria,
+    try {
+
+      const resultado = await solicitar(
+          `/cobros/${reciboSeleccionado.cobro_id}/anulacion`,
+          {
+            metodo: 'POST',
+            cuerpo: {
+              motivo: `${causal}: ${motivoDetalle.trim()}`
             }
-          : item
-      )
-    );
+          }
+      );
 
-    setAlertaExito({
-      cobro_id: reciboSeleccionado.cobro_id,
-      titular: `${reciboSeleccionado.titular_nombre} (${reciboSeleccionado.titular_codigo})`,
-      importe: reciboSeleccionado.importe,
-      fecha_hora: fechaHoraActual,
-    });
+      setAlertaExito({
+        cobro_id: reciboSeleccionado.cobro_id,
 
-    setReciboSeleccionado(null);
+        titular:
+            `${reciboSeleccionado.titular_nombre} ` +
+            `(${reciboSeleccionado.titular_codigo})`,
+
+        importe: Number(resultado.montoAnulado),
+
+        fecha_hora: resultado.anulado
+      });
+
+      setReciboSeleccionado(null);
+
+      consulta.refrescar();
+
+    } catch (error) {
+
+      setErrorForm(error.message);
+
+    } finally {
+
+      setGuardando(false);
+    }
   };
+
 
   // Guard de seguridad visual si entra alguien sin el rol autorizado
   if (!esColectorGeneral) {
@@ -254,7 +259,7 @@ export default function Anulaciones() {
           <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-right text-xs">
             <span className="block text-slate-500">Supervisor Autorizado</span>
             <strong className="text-slate-900">
-              {usuario?.nombre || 'Lic. Roberto Sandoval'} ({usuario?.codigo || 'CG-01'})
+              {usuario?.nombre} ({usuario?.username})
             </strong>
           </div>
         </div>
@@ -270,14 +275,14 @@ export default function Anulaciones() {
           />
 
           <select
-            value={filtroCaja}
-            onChange={(e) => setFiltroCaja(e.target.value)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:border-red-800 focus:outline-none"
+              value={filtroMedio}
+              onChange={e => setFiltroMedio(e.target.value)}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
           >
-            <option value="TODAS">Todas las cajas</option>
-            <option value="CAJA-01">CAJA-01</option>
-            <option value="CAJA-02">CAJA-02</option>
-            <option value="CAJA-03">CAJA-03</option>
+            <option value="TODOS">Todos los medios</option>
+            <option value="EFECTIVO">Efectivo</option>
+            <option value="CHEQUE">Cheque</option>
+            <option value="TARJETA">Tarjeta</option>
           </select>
 
           <select
@@ -345,7 +350,14 @@ export default function Anulaciones() {
               </strong>
             </div>
             <div>
-              <span className="block text-slate-500">Ventanilla y Cajero Emisor</span>
+
+              <div>
+    <span className="block text-slate-500">
+        Medio de pago
+    </span>
+                la caja correspondiente
+              </div>
+
               <strong className="text-slate-900">
                 {reciboSeleccionado.caja} (Turno #{reciboSeleccionado.turno_id}) ·{' '}
                 {reciboSeleccionado.cajero_nombre}
@@ -383,6 +395,8 @@ export default function Anulaciones() {
                   2. Justificación Detallada para Auditoría (Obligatoria)
                 </label>
                 <textarea
+                    maxLength={450}
+                    disabled={guardando}
                   rows={2}
                   value={motivoDetalle}
                   onChange={(e) => setMotivoDetalle(e.target.value)}
@@ -426,7 +440,11 @@ export default function Anulaciones() {
                 type="submit"
                 className="rounded-lg bg-rose-700 px-5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-rose-800 cursor-pointer"
               >
-                Confirmar Anulación Auditada
+                disabled={guardando}
+                {guardando
+                    ? 'Procesando...'
+                    : 'Confirmar Anulación Auditada'}
+
               </button>
             </div>
           </form>
@@ -434,6 +452,19 @@ export default function Anulaciones() {
       )}
 
       {/* Tabla de movimientos de la jornada */}
+
+      {consulta.cargando && (
+          <p className="text-sm text-slate-600">
+            Consultando cobros...
+          </p>
+      )}
+
+      {consulta.error && (
+          <p role="alert" className="rounded bg-red-100 p-3 text-red-800">
+            {consulta.error.message}
+          </p>
+      )}
+
       <section className="rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <h2 className="text-base font-bold text-slate-900">
@@ -449,7 +480,7 @@ export default function Anulaciones() {
             <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
               <tr>
                 <th className="px-4 py-3">Recibo / Hora</th>
-                <th className="px-4 py-3">Caja / Cajero</th>
+                <th className="px-4 py-3">Medio de pago</th>
                 <th className="px-4 py-3">Titular y Concepto</th>
                 <th className="px-4 py-3">Estado</th>
                 <th className="px-4 py-3 text-right">Importe</th>
@@ -458,20 +489,22 @@ export default function Anulaciones() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {cobrosFiltrados.map((c) => {
-                const puedeAnular = c.estado === 'VALIDO' && c.estado_turno === 'ABIERTA';
+                const puedeAnular =
+                    c.estado === 'VALIDO' &&
+                    c.fecha === fechaActual() &&
+                    enLinea;
 
                 return (
                   <tr key={c.cobro_id} className="hover:bg-slate-50">
                     <td className="px-4 py-3">
                       <span className="font-mono font-bold text-slate-900">#{c.cobro_id}</span>
-                      <span className="block text-xs text-slate-500">{c.hora}</span>
+                      <span className="block text-xs text-slate-500">{c.fecha} · {c.hora}</span>
                     </td>
 
                     <td className="px-4 py-3">
-                      <span className="font-mono text-xs font-bold text-slate-800">
-                        {c.caja} · Turno #{c.turno_id}
-                      </span>
-                      <span className="block text-xs text-slate-500">{c.cajero_nombre}</span>
+    <span className="font-semibold text-slate-800">
+        {c.medio}
+    </span>
                     </td>
 
                     <td className="px-4 py-3">
@@ -482,11 +515,10 @@ export default function Anulaciones() {
                         {c.detalles.map((d) => d.concepto).join(' + ')} ·{' '}
                         <strong>{c.medio}</strong>
                       </span>
-                      {c.auditoria_anulacion && (
-                        <span className="mt-1 block rounded bg-rose-50 px-2 py-1 text-[11px] text-rose-900 ring-1 ring-rose-200">
-                          <strong>Anulado por {c.auditoria_anulacion.supervisor_nombre}:</strong>{' '}
-                          {c.auditoria_anulacion.motivo} ({c.auditoria_anulacion.fecha_hora})
-                        </span>
+                      {c.anulado && (
+                          <span className="mt-1 block rounded bg-rose-50 px-2 py-1 text-xs text-rose-900">
+        Anulado el: {c.anulado.replace('T', ' ')}
+    </span>
                       )}
                     </td>
 
@@ -500,11 +532,7 @@ export default function Anulaciones() {
                           ANULADO
                         </span>
                       )}
-                      {c.estado === 'VALIDO' && c.estado_turno !== 'ABIERTA' && (
-                        <span className="mt-1 block text-[10px] font-semibold text-amber-700">
-                          Caja Cerrada
-                        </span>
-                      )}
+
                     </td>
 
                     <td
@@ -528,7 +556,7 @@ export default function Anulaciones() {
                         </button>
                       ) : (
                         <span className="text-xs text-slate-400">
-                          {c.estado === 'ANULADO' ? 'Revocado' : 'Bloqueado (Cierre)'}
+                          {c.estado === 'ANULADO' ? 'Revocado' : 'No disponible'}
                         </span>
                       )}
                     </td>
@@ -538,6 +566,44 @@ export default function Anulaciones() {
             </tbody>
           </table>
         </div>
+
+        {consulta.datos && (
+            <div className="flex items-center justify-between gap-3 p-4">
+
+              <button
+                  disabled={pagina === 0 || guardando}
+                  onClick={() => {
+                    setReciboSeleccionado(null);
+                    setPagina(p => p - 1);
+                  }}
+                  className="rounded border px-3 py-2 disabled:opacity-40"
+              >
+                Anterior
+              </button>
+
+              <span className="text-sm">
+            Página {pagina + 1} de {
+                Math.max(1, consulta.datos.totalPaginas)
+              }
+        </span>
+
+              <button
+                  disabled={
+                      guardando ||
+                      pagina + 1 >= consulta.datos.totalPaginas
+                  }
+                  onClick={() => {
+                    setReciboSeleccionado(null);
+                    setPagina(p => p + 1);
+                  }}
+                  className="rounded border px-3 py-2 disabled:opacity-40"
+              >
+                Siguiente
+              </button>
+
+            </div>
+        )}
+
       </section>
     </div>
   );

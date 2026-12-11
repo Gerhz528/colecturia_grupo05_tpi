@@ -15,6 +15,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
+import java.util.Map;
 
 import java.util.UUID;
 import java.net.URI;
@@ -24,6 +25,7 @@ import java.net.URI;
 public class CobroController {
     private final CobroService cobroService;
     private final ComprobanteService comprobantes;
+
 
     public CobroController(CobroService cobroService, ComprobanteService comprobantes) {
         this.cobroService = cobroService;
@@ -71,5 +73,21 @@ public class CobroController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
                         .filename("comprobante-" + cobroId + ".pdf").build().toString())
                 .body(comprobantes.descargar(cobroId, token));
+    }
+
+    public record AnularCobroRequest(String motivo) {}
+
+    @PostMapping("/{cobroId}/anulacion")
+    public ResponseEntity<Map<String, Object>> anular(
+            @PathVariable("cobroId") UUID cobroId,
+            @RequestBody AnularCobroRequest solicitud,
+            @AuthenticationPrincipal Jwt token) {
+
+        return ResponseEntity.ok()
+                .body(cobroService.anularCobro(
+                        cobroId,
+                        solicitud.motivo(),
+                        token
+                ));
     }
 }

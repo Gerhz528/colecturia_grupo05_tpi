@@ -159,15 +159,15 @@ export default function MonitorEntorno() {
   }, []);
 
   const roles = usuario?.roles || [];
-  const esAdminTecnico = roles.includes('ADMIN_TECNICO');
+  const esAdminLocal = roles.includes('ADMIN_LOCAL');
 
-  if (!esAdminTecnico) {
+  if (!esAdminLocal) {
     return (
       <div className="mx-auto max-w-2xl rounded-xl border-l-4 border-rose-600 bg-rose-50 p-6 text-rose-950 shadow-sm ring-1 ring-rose-200">
         <h2 className="text-base font-bold">Acceso Restringido · CU-08</h2>
         <p className="mt-1 text-sm">
           El monitor de entorno e infraestructura solo lectura está reservado para el{' '}
-          <strong>Administrador Técnico</strong>.
+          <strong>Administrador Local</strong>.
         </p>
       </div>
     );

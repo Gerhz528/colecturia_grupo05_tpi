@@ -12,4 +12,8 @@ public interface TarifaRepository extends JpaRepository<Tarifa, UUID> {
     Page<Tarifa> findByArancelId(UUID arancelId, Pageable pageable);
     Optional<Tarifa> findFirstByArancelIdAndCalidadAndVigenteDesdeLessThanEqualOrderByVigenteDesdeDesc(
         UUID arancelId, String calidad, LocalDate hoy);
+    Optional<Tarifa> findFirstByArancelIdAndCalidadOrderByVigenteDesdeDesc(
+            UUID arancelId,
+            String calidad
+    );
 }

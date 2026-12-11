@@ -124,7 +124,9 @@ public class TurnoCajaService {
                        COALESCE(SUM(total) FILTER (WHERE medio_pago = 'CHEQUE'), 0) AS cheque,
                        COALESCE(SUM(total) FILTER (WHERE medio_pago = 'TARJETA'), 0) AS tarjeta,
                        COALESCE(SUM(total), 0) AS total
-                FROM cobro WHERE turno_caja_id = ?
+                FROM cobro 
+                WHERE turno_caja_id = ? 
+                AND anulado IS NULL
                 """, (rs, row) -> {
             BigDecimal efectivo = rs.getBigDecimal("efectivo").setScale(2);
             BigDecimal contado = turno.getEfectivoContado();

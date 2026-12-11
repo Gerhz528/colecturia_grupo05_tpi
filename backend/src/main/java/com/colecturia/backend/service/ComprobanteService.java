@@ -47,9 +47,11 @@ public class ComprobanteService {
         this.jdbc = jdbc;
         this.json = json;
         URI uri = URI.create(baseUrl);
-        if (baseUrl.length() > 512 || !("https".equals(uri.getScheme()) || "http".equals(uri.getScheme())) || uri.getHost() == null
+        if (baseUrl.length() > 512 || !("https".equals(uri.getScheme()) || "http".equals(uri.getScheme()))
+                || uri.getHost() == null
                 || uri.getQuery() != null || uri.getFragment() != null || uri.getUserInfo() != null) {
-            throw new IllegalArgumentException("QR_PUBLIC_BASE_URL debe ser una URL HTTP(S) absoluta, sin credenciales, query ni fragmento");
+            throw new IllegalArgumentException(
+                    "QR_PUBLIC_BASE_URL debe ser una URL HTTP(S) absoluta, sin credenciales, query ni fragmento");
         }
         this.baseUrl = baseUrl.replaceAll("/+$", "");
     }
@@ -59,7 +61,8 @@ public class ComprobanteService {
         var actor = identidades.resolver(token);
         UUID usuarioId = actor.usuarioId();
         var asignados = actor.roles();
-        if (!asignados.contains("COLECTOR") && !asignados.contains("COLECTOR_GENERAL") && !asignados.contains("MIEMBRO")) {
+        if (!asignados.contains("COLECTOR") && !asignados.contains("COLECTOR_GENERAL")
+                && !asignados.contains("ESTUDIANTE") && !asignados.contains("DOCENTE")) {
             throw CobroException.forbidden("Tu usuario no tiene permisos para consultar comprobantes.");
         }
         Cobro cobro = cobros.findById(cobroId)
@@ -82,25 +85,30 @@ public class ComprobanteService {
             throw CobroException.invalid("paginacion", "Usa una pagina no negativa y entre 1 y 50 resultados.");
         }
         String codigo = carnet == null || carnet.isBlank() ? null : carnet.trim();
-        if (codigo != null && codigo.length() > 20) throw CobroException.invalid("carnet", "El codigo admite hasta 20 caracteres.");
+        if (codigo != null && codigo.length() > 20)
+            throw CobroException.invalid("carnet", "El codigo admite hasta 20 caracteres.");
         var solicitud = PageRequest.of(pagina, tamanio, Sort.by(Sort.Direction.DESC, "fechaCobro", "id"));
         org.springframework.data.domain.Page<Cobro> registros;
         if (actor.esColector()) {
-            registros = codigo == null ? cobros.findAll(solicitud) : cobros.findByPersonaCarnetIgnoreCase(codigo, solicitud);
-        } else if (actor.roles().contains("MIEMBRO")) {
+            registros = codigo == null ? cobros.findAll(solicitud)
+                    : cobros.findByPersonaCarnetIgnoreCase(codigo, solicitud);
+        } else if (actor.roles().contains("ESTUDIANTE") || actor.roles().contains("DOCENTE")) {
             var usuario = usuarios.findById(actor.usuarioId())
                     .orElseThrow(() -> CobroException.forbidden("Usuario local no habilitado."));
             if (!Boolean.TRUE.equals(usuario.getActivo()) || usuario.getPersonaId() == null) {
                 throw CobroException.forbidden("Tu usuario no esta vinculado a una persona.");
             }
-            // El miembro siempre queda limitado a su persona, independientemente del filtro recibido.
+            // El miembro siempre queda limitado a su persona, independientemente del filtro
+            // recibido.
             registros = cobros.findByPersonaId(usuario.getPersonaId(), solicitud);
-            if (codigo != null) throw CobroException.invalid("carnet", "El historial personal no admite otro titular.");
+            if (codigo != null)
+                throw CobroException.invalid("carnet", "El historial personal no admite otro titular.");
         } else {
             throw CobroException.forbidden("Tu usuario no tiene permisos para consultar comprobantes.");
         }
         return new PaginaComprobantesResponse(registros.getContent().stream()
-                .map(c -> ComprobanteConsultaResponse.desde(datosOriginales(c), c.getAnulado(), url(c.getCodigoQr()))).toList(),
+                .map(c -> ComprobanteConsultaResponse.desde(datosOriginales(c), c.getAnulado(), url(c.getCodigoQr())))
+                .toList(),
                 pagina, tamanio, registros.getTotalElements(), registros.getTotalPages());
     }
 
@@ -108,7 +116,8 @@ public class ComprobanteService {
     public byte[] descargar(UUID cobroId, Jwt token) {
         var comprobante = consultar(cobroId, token);
         if (comprobante.anulado() != null) {
-            throw CobroException.conflict("El comprobante esta anulado y no puede descargarse como comprobante valido.");
+            throw CobroException
+                    .conflict("El comprobante esta anulado y no puede descargarse como comprobante valido.");
         }
         return pdf.generar(comprobante);
     }
@@ -118,9 +127,11 @@ public class ComprobanteService {
         Cobro cobro = cobros.findByCodigoQr(qrUuid)
                 .orElseThrow(() -> CobroException.notFound("Codigo QR no encontrado"));
         String estado = cobro.getAnulado() == null ? "VALIDO" : "ANULADO";
-        auditoria.registrar(null, "CONSULTA_QR", "cobro", cobro.getId(), Map.of("qr", qrUuid.toString(), "estado", estado));
+        auditoria.registrar(null, "CONSULTA_QR", "cobro", cobro.getId(),
+                Map.of("qr", qrUuid.toString(), "estado", estado));
         if (cobro.getAnulado() != null) {
-            // RN-06: nunca serializar aqui al titular, importes, motivo ni lineas del cobro anulado.
+            // RN-06: nunca serializar aqui al titular, importes, motivo ni lineas del cobro
+            // anulado.
             return Map.of("qr", qrUuid, "estado", estado, "anulado", fecha(cobro.getAnulado()));
         }
         ComprobanteResponse original = datosOriginales(cobro);
@@ -141,7 +152,8 @@ public class ComprobanteService {
         List<String> snapshots = jdbc.queryForList("SELECT respuesta::text FROM solicitud_cobro WHERE cobro_id = ?",
                 String.class, cobro.getId());
         if (snapshots.isEmpty()) {
-            // Cobros historicos anteriores al bloque 2: conserva importes persistidos, sin inventar una copia historica.
+            // Cobros historicos anteriores al bloque 2: conserva importes persistidos, sin
+            // inventar una copia historica.
             return consultaAnterior.consultarComprobante(cobro.getId());
         }
         ComprobanteResponse original = json.readValue(snapshots.get(0), ComprobanteResponse.class);
@@ -151,6 +163,11 @@ public class ComprobanteService {
         return original;
     }
 
-    private String url(UUID qr) { return baseUrl + "/" + qr; }
-    private String fecha(java.time.LocalDateTime fecha) { return fecha.atZone(ZoneId.of("America/El_Salvador")).toOffsetDateTime().toString(); }
+    private String url(UUID qr) {
+        return baseUrl + "/" + qr;
+    }
+
+    private String fecha(java.time.LocalDateTime fecha) {
+        return fecha.atZone(ZoneId.of("America/El_Salvador")).toOffsetDateTime().toString();
+    }
 }

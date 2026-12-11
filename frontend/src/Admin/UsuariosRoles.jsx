@@ -4,8 +4,14 @@ import { useAuthStore } from '../store/authStore';
 
 const CATALOGO_ROLES = [
   {
-    id: 'MIEMBRO',
-    nombre: 'Miembro Universitario',
+    id: 'ESTUDIANTE',
+    nombre: 'Estudiante',
+    descripcion: 'Consulta su propio estado de cuenta, solvencia y comprobantes QR.',
+    badge: 'bg-sky-100 text-sky-800',
+  },
+  {
+    id: 'DOCENTE',
+    nombre: 'Docente',
     descripcion: 'Consulta su propio estado de cuenta, solvencia y comprobantes QR.',
     badge: 'bg-sky-100 text-sky-800',
   },
@@ -22,8 +28,8 @@ const CATALOGO_ROLES = [
     badge: 'bg-purple-100 text-purple-800',
   },
   {
-    id: 'ADMIN_TECNICO',
-    nombre: 'Administrador Técnico',
+    id: 'ADMIN_LOCAL',
+    nombre: 'Administrador Local',
     descripcion: 'Administra cuentas RBAC y monitorea entorno Internet / Intranet.',
     badge: 'bg-violet-100 text-violet-800',
   },
@@ -53,16 +59,15 @@ export default function UsuariosRoles() {
   const [rolesSeleccionados, setRolesSeleccionados] = useState([]);
   const [motivoCambio, setMotivoCambio] = useState('');
 
-  // Formulario nuevo usuario
-  const [nuevoForm, setNuevoForm] = useState({
-    codigo: '',
-    nombre: '',
-    correo: '',
-    calidad: 'EMPLEADO',
-    unidad: '',
-    roles: ['MIEMBRO'],
-  });
-
+ // Formulario nuevo usuario
+const [nuevoForm, setNuevoForm] = useState({
+  codigo: '',
+  nombre: '',
+  correo: '',
+  calidad: 'ESTUDIANTE', // <-- CAMBIADO (antes EMPLEADO)
+  unidad: '',
+  roles: ['ESTUDIANTE'], // <-- CAMBIADO (antes MIEMBRO)
+});
   const [errorForm, setErrorForm] = useState('');
   const [bitacoraRBAC, setBitacoraRBAC] = useState([]);
 
@@ -80,7 +85,7 @@ export default function UsuariosRoles() {
         correo: u.email,
         calidad: 'EMPLEADO', // Dato estático por ahora
         unidad: 'Sistema de Colecturía',
-        roles: u.activo ? ['ADMIN_TECNICO'] : ['MIEMBRO'], // Simulamos roles para la UI
+        roles: u.activo ? ['ADMIN_LOCAL'] : ['ESTUDIANTE'], // Simulamos roles para la UI
         activo: u.activo,
         ultimo_acceso: 'Reciente',
       }));
@@ -108,7 +113,7 @@ export default function UsuariosRoles() {
   }, []);
 
   const rolesSesion = usuarioActual?.roles || [];
-  const esAdminTecnico = rolesSesion.includes('ADMIN_TECNICO');
+  const esAdminLocal = rolesSesion.includes('ADMIN_LOCAL');
 
   const usuariosFiltrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
@@ -246,7 +251,7 @@ export default function UsuariosRoles() {
     }
   };
 
-  if (!esAdminTecnico) {
+  if (!esAdminLocal) {
     return (
       <div className="mx-auto max-w-2xl rounded-xl border-l-4 border-rose-600 bg-rose-50 p-6 text-rose-950 shadow-sm ring-1 ring-rose-200">
         <h2 className="text-base font-bold">Acceso Restringido · CU-06 RBAC</h2>

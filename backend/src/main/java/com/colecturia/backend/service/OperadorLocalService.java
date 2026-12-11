@@ -11,7 +11,7 @@ import org.springframework.stereotype.Service;
 
 /** Seleccion explicita de un usuario existente; disponible solamente en desarrollo local. */
 @Service
-@Profile("dev-local & !oidc")
+@Profile("dev-local")
 public class OperadorLocalService {
     private final JdbcTemplate jdbc;
     private final HttpServletRequest request;

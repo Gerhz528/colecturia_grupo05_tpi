@@ -1,9 +1,10 @@
 -- Insertar roles iniciales
 INSERT INTO rol (nombre) VALUES
-    ('COLECTOR'), 
-    ('COLECTOR_GENERAL'), 
-    ('MIEMBRO'), 
-    ('ADMIN')
+    ('COLECTOR'),
+    ('COLECTOR_GENERAL'),
+    ('ESTUDIANTE'),
+    ('DOCENTE'),
+    ('ADMIN_LOCAL')
 ON CONFLICT (nombre) DO NOTHING;
 
 -- Insertar personas de prueba (ejemplo)

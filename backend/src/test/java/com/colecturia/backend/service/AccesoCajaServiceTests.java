@@ -40,7 +40,7 @@ class AccesoCajaServiceTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"MIEMBRO", "ADMIN_TECNICO", "SIN_ASIGNAR"})
+    @ValueSource(strings = {"MIEMBRO", "ADMIN_LOCAL", "SIN_ASIGNAR"})
     void otherRolesCannotOperateCashbox(String rol) {
         Jwt jwt = token(UUID.randomUUID().toString());
         when(roles.consultarRoles(jwt)).thenReturn(List.of(rol));

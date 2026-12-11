@@ -10,7 +10,7 @@ export default function InicioAdmin() {
   // Estados para los datos dinámicos
   const [stats, setStats] = useState({
     totalUsuarios: 0,
-    distribucionRoles: { COLECTOR: 0, COLECTOR_GENERAL: 0, ADMIN_TECNICO: 0 }
+    distribucionRoles: { COLECTOR: 0, COLECTOR_GENERAL: 0, ADMIN_LOCAL: 0 }
   });
   const [estadoMonitor, setEstadoMonitor] = useState({
     estadoServidor: 'Cargando...',
@@ -188,11 +188,11 @@ export default function InicioAdmin() {
               <div className="flex items-center gap-2.5">
                 <span className="h-2.5 w-2.5 rounded-full bg-slate-800" />
                 <div>
-                  <p className="text-xs font-bold text-slate-900">Administradores Técnicos</p>
-                  <p className="font-mono text-[10px] text-slate-500">ADMIN_TECNICO</p>
+                  <p className="text-xs font-bold text-slate-900">Administradores Locales</p>
+                  <p className="font-mono text-[10px] text-slate-500">ADMIN_LOCAL</p>
                 </div>
               </div>
-              <span className="text-sm font-extrabold text-slate-900">{stats.distribucionRoles.ADMIN_TECNICO}</span>
+              <span className="text-sm font-extrabold text-slate-900">{stats.distribucionRoles.ADMIN_LOCAL}</span>
             </div>
           </div>
         </section>

@@ -6,7 +6,8 @@ import { useAuthStore } from '../store/authStore';
 const rutas = [['/inicio', 'Panel principal'], ['/colector/consultar', 'Consultar cuenta titular'],
   ['/caja/cobro', 'Registrar cobro y abrir caja'], ['/caja/comprobantes', 'Consultar comprobantes'],
   ['/caja/cierre', 'Cierre y arqueo de caja'], ['/verificar-qr/consulta', 'Verificar QR público'],
-  ['/admin/catalogo', 'Catálogo de aranceles']];
+  ['/admin/catalogo', 'Catálogo de aranceles'], ['/admin/catalogo', 'Catálogo de aranceles'],
+  ['/caja/anulaciones', 'Anulaciones de cobros']];
 
 export default function MainLayout() {
   const { usuario, operadores, seleccionarOperador } = useAuthStore();
@@ -23,7 +24,10 @@ export default function MainLayout() {
   return <div className="min-h-screen bg-slate-100 text-slate-800 lg:flex">
     <aside className="bg-slate-900 text-slate-100 lg:w-72 lg:shrink-0">
       <div className="bg-red-950 px-5 py-5"><p className="text-xs uppercase text-red-200">Universidad de El Salvador</p><h1 className="text-xl font-bold">Colecturía</h1></div>
-      <nav aria-label="Navegación principal" className="flex flex-wrap gap-1 p-3 lg:flex-col">{rutas.map(([ruta, nombre]) => <NavLink key={ruta} to={ruta}
+      <nav aria-label="Navegación principal" className="flex flex-wrap gap-1 p-3 lg:flex-col">{rutas.filter(([ruta]) =>
+          ruta !== '/caja/anulaciones' ||
+          usuario?.roles?.includes('COLECTOR_GENERAL')
+      ).map(([ruta, nombre]) => <NavLink key={ruta} to={ruta}
         className={({ isActive }) => `rounded-lg px-3 py-3 text-sm ${isActive ? 'bg-red-800 text-white' : 'text-slate-200 hover:bg-slate-800'}`}>{nombre}</NavLink>)}</nav>
       <div className="px-5 pb-5 text-xs text-slate-400"><p className="mb-2 font-semibold uppercase">Módulos pendientes de integración</p><p>Edición del catálogo, anulaciones, reportes, administración y portal personal.</p></div>
     </aside>

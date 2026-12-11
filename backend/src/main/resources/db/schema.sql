@@ -157,3 +157,14 @@ CREATE TABLE IF NOT EXISTS evento_auditoria (
     detalle         JSONB,
     creado_en       TIMESTAMP DEFAULT NOW()
 );
+
+-- ============================================
+-- 8. DATOS INICIALES (ROLES)
+-- ============================================
+INSERT INTO rol (nombre) VALUES
+    ('COLECTOR'),
+    ('COLECTOR_GENERAL'),
+    ('ESTUDIANTE'),
+    ('DOCENTE'),
+    ('ADMIN_LOCAL')
+ON CONFLICT (nombre) DO NOTHING;
