@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@Profile("oidc")
+@Profile("oidc & !campus")
 @RequestMapping("/api/v1/sesion")
 public class SesionController {
 
