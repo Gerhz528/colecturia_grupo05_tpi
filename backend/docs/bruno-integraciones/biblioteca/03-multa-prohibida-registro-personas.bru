@@ -1,0 +1,32 @@
+meta {
+  name: Multa rechazada para Registro de Personas (403)
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/v1/integraciones/biblioteca/multas
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  X-API-Key: {{registroPersonasApiKey}}
+  Idempotency-Key: 22222222-2222-4222-8222-222222222222
+}
+
+body:json {
+  {
+    "identificador": "{{identificador}}",
+    "calidad": "ESTUDIANTE",
+    "dias_retraso": 2,
+    "referencia_prestamo": "LOAN-002"
+  }
+}
+
+tests {
+  test("Status 403", function() {
+    expect(res.getStatus()).to.equal(403);
+  });
+}
