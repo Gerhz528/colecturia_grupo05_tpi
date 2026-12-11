@@ -1,0 +1,25 @@
+meta {
+  name: Solvencia concepto desconocido (400)
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/v1/integraciones/solvencia/{{identificador}}?concepto=DESCONOCIDO
+  body: none
+  auth: none
+}
+
+params:query {
+  concepto: DESCONOCIDO
+}
+
+headers {
+  X-API-Key: {{bibliotecaApiKey}}
+}
+
+tests {
+  test("Status 400", function() {
+    expect(res.getStatus()).to.equal(400);
+  });
+}
