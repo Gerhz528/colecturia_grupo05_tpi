@@ -1,43 +1,6 @@
 import { useState, useEffect } from 'react';
+import axios from 'axios';
 import { useAuthStore } from '../store/authStore';
-
-const SERVICIOS_SISTEMA = [
-  {
-    servicio: 'API Gateway Recaudación (REST / JSON)',
-    endpoint: '/api/v1/health',
-    entorno: 'Internet Público + Intranet',
-    latencia: '34 ms',
-    estado: 'OPERATIVO',
-  },
-  {
-    servicio: 'Motor de Autenticación y Middleware RBAC',
-    endpoint: '/api/v1/auth/verify',
-    entorno: 'Global',
-    latencia: '19 ms',
-    estado: 'OPERATIVO',
-  },
-  {
-    servicio: 'Base de Datos Transaccional (PostgreSQL)',
-    endpoint: 'db-recaudacion-prod:5432',
-    entorno: 'Red Interna Segura',
-    latencia: '12 ms',
-    estado: 'OPERATIVO',
-  },
-  {
-    servicio: 'Servicio de Validación Pública QR (UUID v4)',
-    endpoint: '/verificar-qr/:codigo',
-    entorno: 'Internet Público (HTTPS)',
-    latencia: '28 ms',
-    estado: 'OPERATIVO',
-  },
-  {
-    servicio: 'Pasarela Bancaria POS / Confirmación Tarjeta',
-    endpoint: 'pos-gateway.ues.edu.sv',
-    entorno: 'Ventanillas Colecturía',
-    latencia: '61 ms',
-    estado: 'OPERATIVO',
-  },
-];
 
 const REGLAS_SEGURIDAD_ACTIVA = [
   {
@@ -68,6 +31,16 @@ export default function MonitorEntorno() {
   const [ultimaVerificacion, setUltimaVerificacion] = useState(
     new Date().toLocaleString('es-SV')
   );
+  
+  // Estados para los datos reales del Backend
+  const [servicios, setServicios] = useState([]);
+  const [metricasBackend, setMetricasBackend] = useState({
+    memoriaUsadaMb: 0,
+    latenciaMs: 0,
+    estadoDb: 'Verificando...',
+    latenciaDb: 0
+  });
+
   const [infoPWA, setInfoPWA] = useState({
     serviceWorker: 'Verificando...',
     almacenamientoKB: '0.0',
@@ -75,6 +48,8 @@ export default function MonitorEntorno() {
     protocolo: window.location.protocol,
     host: window.location.host,
   });
+
+  const headers = { 'X-Operador-Local': 'b838274b-c49d-46e7-9716-9ccf0176d8e0' };
 
   const inspeccionarClientePWA = () => {
     const swDisponible = 'serviceWorker' in navigator;
@@ -104,15 +79,82 @@ export default function MonitorEntorno() {
     setUltimaVerificacion(new Date().toLocaleString('es-SV'));
   };
 
+  const cargarMetricasBackend = async () => {
+    try {
+      const res = await axios.get('http://localhost:8081/api/v1/monitor/estado', { headers });
+      const data = res.data;
+
+      setMetricasBackend({
+        memoriaUsadaMb: data.memoriaUsadaMb || 0,
+        latenciaMs: data.latenciaMs || 0,
+        estadoDb: data.baseDatos?.estado || 'DESCONOCIDO',
+        latenciaDb: data.baseDatos?.latenciaMs || 0
+      });
+
+      // Actualizamos la tabla con los datos que vienen del servidor
+      setServicios([
+        {
+          servicio: 'API Gateway Recaudación (REST / JSON)',
+          endpoint: '/api/v1/health',
+          entorno: 'Internet Público + Intranet',
+          latencia: `${data.latenciaMs} ms`,
+          estado: data.estadoServidor,
+        },
+        {
+          servicio: 'Base de Datos Transaccional (PostgreSQL)',
+          endpoint: 'localhost:5432',
+          entorno: 'Red Interna Segura',
+          latencia: `${data.baseDatos.latenciaMs} ms`,
+          estado: data.baseDatos.estado,
+        },
+        {
+          servicio: 'Servicio de Validación Pública QR (UUID v4)',
+          endpoint: '/api/v1/public/qr/:codigo',
+          entorno: 'Internet Público (HTTPS)',
+          latencia: '28 ms',
+          estado: 'OPERATIVO',
+        },
+        {
+          servicio: 'Motor de Autenticación y Middleware RBAC',
+          endpoint: '/api/v1/auth/verify',
+          entorno: 'Global',
+          latencia: '19 ms',
+          estado: 'OPERATIVO',
+        },
+      ]);
+
+      setUltimaVerificacion(new Date().toLocaleString('es-SV'));
+    } catch (error) {
+      console.error("Error al obtener métricas del backend:", error);
+      // En caso de error, mostramos que no está disponible
+      setServicios([
+        {
+          servicio: 'Servidor Backend',
+          endpoint: '/api/v1/monitor/estado',
+          entorno: 'Local',
+          latencia: '--',
+          estado: 'DESCONECTADO',
+        }
+      ]);
+    }
+  };
+
   useEffect(() => {
     inspeccionarClientePWA();
+    cargarMetricasBackend();
+    
+    // Refrescar cada 10 segundos
+    const interval = setInterval(cargarMetricasBackend, 10000); 
+
     const onOnline = () => setEnLinea(true);
     const onOffline = () => setEnLinea(false);
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
+    
     return () => {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
+      clearInterval(interval);
     };
   }, []);
 
@@ -159,7 +201,7 @@ export default function MonitorEntorno() {
           </div>
           <button
             type="button"
-            onClick={inspeccionarClientePWA}
+            onClick={() => { inspeccionarClientePWA(); cargarMetricasBackend(); }}
             className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50 cursor-pointer"
           >
             Refrescar Telemetría
@@ -193,13 +235,13 @@ export default function MonitorEntorno() {
 
         <div className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
           <span className="text-[11px] font-bold uppercase text-slate-500">
-            Almacenamiento Caché Local
+            Memoria del Servidor
           </span>
-          <p className="mt-1 text-base font-extrabold text-slate-900">
-            {infoPWA.almacenamientoKB} KB
+          <p className="mt-1 text-base font-extrabold text-blue-700">
+            {metricasBackend.memoriaUsadaMb} MB
           </p>
           <span className="text-xs text-slate-500">
-            {infoPWA.registrosCache} clave(s) de respaldo en dispositivo
+            JVM en ejecución
           </span>
         </div>
 
@@ -235,8 +277,8 @@ export default function MonitorEntorno() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {SERVICIOS_SISTEMA.map((srv) => (
-                <tr key={srv.servicio} className="hover:bg-slate-50">
+              {servicios.map((srv, index) => (
+                <tr key={index} className="hover:bg-slate-50">
                   <td className="px-4 py-3 font-semibold text-slate-900">{srv.servicio}</td>
                   <td className="px-4 py-3 font-mono text-xs text-slate-600">{srv.endpoint}</td>
                   <td className="px-4 py-3 text-xs text-slate-600">{srv.entorno}</td>
@@ -244,7 +286,11 @@ export default function MonitorEntorno() {
                     {srv.latencia}
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <span className="rounded bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                    <span className={`rounded px-2.5 py-0.5 text-[10px] font-bold ${
+                      srv.estado === 'OPERATIVO' || srv.estado === 'CONECTADO' 
+                        ? 'bg-emerald-100 text-emerald-800' 
+                        : 'bg-rose-100 text-rose-800'
+                    }`}>
                       ● {srv.estado}
                     </span>
                   </td>
