@@ -176,6 +176,11 @@ public class SeguridadCampusConfig {
                                 "/api/v1/reportes/recaudacion"
                         ).hasRole("COLECTOR_GENERAL")
 
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/integraciones/registro-personas/pago-carnet"
+                        ).permitAll()
+
                         // DENEGAR CUALQUIER ENDPOINT NO AUTORIZADO
                         .anyRequest().denyAll()
                 )
