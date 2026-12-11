@@ -10,15 +10,21 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.oauth2.jwt.Jwt;
+import com.colecturia.backend.IdentidadCampusService;
+import org.springframework.beans.factory.ObjectProvider;
+import static org.mockito.Mockito.mock;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class IdentidadOperacionServiceTests {
+    @SuppressWarnings("unchecked")
+    private final ObjectProvider<IdentidadCampusService> campus =
+            mock(ObjectProvider.class);
     final RolUsuarioService roles=mock(RolUsuarioService.class);
     @SuppressWarnings("unchecked") final ObjectProvider<OperadorLocalService> local=mock(ObjectProvider.class);
     final UsuarioRepository usuarios=mock(UsuarioRepository.class);
-    final IdentidadOperacionService service=new IdentidadOperacionService(roles,local,usuarios);
+    final IdentidadOperacionService service=new IdentidadOperacionService(roles,local,usuarios,campus);
 
     @Test void absentLocalAdapterStillRequiresRealLogin() {
         assertThatThrownBy(() -> service.resolver(null)).isInstanceOfSatisfying(CobroException.class,e -> assertThat(e.getStatus().value()).isEqualTo(401));
@@ -36,7 +42,7 @@ class IdentidadOperacionServiceTests {
     @Test void membersCanReadOnlyTheirOwnAccountAndMustBeActive() {
         UUID id=UUID.randomUUID(), persona=UUID.randomUUID(); var usuario=new Usuario(); usuario.setPersonaId(persona);
         when(usuarios.findById(id)).thenReturn(Optional.of(usuario));
-        var actor=new IdentidadOperacionService.Identidad(id,List.of("MIEMBRO"));
+        var actor=new IdentidadOperacionService.Identidad(id,List.of("ESTUDIANTE"));
         assertThatCode(() -> service.exigirAccesoPersona(actor,persona)).doesNotThrowAnyException();
         assertThatThrownBy(() -> service.exigirAccesoPersona(actor,UUID.randomUUID())).isInstanceOf(CobroException.class);
         usuario.setActivo(false);

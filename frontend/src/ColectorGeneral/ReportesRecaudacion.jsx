@@ -1,41 +1,57 @@
-import { useState, useEffect } from 'react';
-import axios from 'axios';
-import { useAuthStore } from '../store/authStore';
+import { useState } from 'react';
+import { useApiConsulta } from '../hooks/useApiConsulta';
 
 export default function ReportesRecaudacion() {
-  const usuario = useAuthStore((state) => state.usuario);
-  const [reporte, setReporte] = useState(null);
-  const [cargando, setCargando] = useState(true);
-  const [error, setError] = useState('');
 
-  const hoy = new Date().toISOString().split('T')[0];
+  const ahora = new Date();
+
+  const hoy = [
+    ahora.getFullYear(),
+    String(ahora.getMonth() + 1).padStart(2, '0'),
+    String(ahora.getDate()).padStart(2, '0')
+  ].join('-');
+
   const [fechaInicio, setFechaInicio] = useState(hoy);
   const [fechaFin, setFechaFin] = useState(hoy);
 
-  const headers = { 'X-Operador-Local': 'b838274b-c49d-46e7-9716-9ccf0176d8e0' };
+  const [rango, setRango] = useState({
+    inicio: hoy,
+    fin: hoy
+  });
 
-  const cargarReporte = async () => {
-    try {
-      setCargando(true);
-      setError('');
-      const res = await axios.get(`http://localhost:8081/api/v1/reportes/recaudacion?inicio=${fechaInicio}&fin=${fechaFin}`, { headers });
-      setReporte(res.data);
-    } catch (err) {
-      console.error(err);
-      setError('Error al cargar el reporte de recaudación.');
-    } finally {
-      setCargando(false);
+  const [errorFechas, setErrorFechas] = useState('');
+
+  const parametros = new URLSearchParams(rango);
+
+  const consulta = useApiConsulta(
+      `/reportes/recaudacion?${parametros.toString()}`
+  );
+
+  const reporte = errorFechas ? null : consulta.datos;
+  const cargando = consulta.cargando;
+  const error = errorFechas || consulta.error?.message || '';
+
+  function cargarReporte() {
+
+    if (!fechaInicio || !fechaFin || fechaInicio > fechaFin) {
+      setErrorFechas('El rango de fechas no es válido.');
+      return;
     }
-  };
 
-  useEffect(() => {
-    cargarReporte();
-  }, []);
+    setErrorFechas('');
+
+    setRango({
+      inicio: fechaInicio,
+      fin: fechaFin
+    });
+
+    consulta.refrescar();
+  }
 
   return (
     <div className="p-6 space-y-6">
       <h1 className="text-2xl font-bold">Reportes de Recaudación</h1>
-      
+
       <div className="flex gap-4">
         <input type="date" value={fechaInicio} onChange={e => setFechaInicio(e.target.value)} className="border p-2 rounded" />
         <input type="date" value={fechaFin} onChange={e => setFechaFin(e.target.value)} className="border p-2 rounded" />

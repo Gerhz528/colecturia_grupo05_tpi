@@ -22,6 +22,7 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUserAuthority;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.http.HttpMethod;
 
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
@@ -49,26 +50,136 @@ public class SeguridadCampusConfig {
         );
 
         http
+
                 .authorizeHttpRequests(reglas -> reglas
 
+                        // INICIO DE SESION INSTITUCIONAL
                         .requestMatchers(
                                 "/oauth2/authorization/campus",
                                 "/login/oauth2/code/campus"
                         ).permitAll()
 
+                        // VERIFICACION PUBLICA DE COMPROBANTES
                         .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/public/qr/*"
+                        ).permitAll()
+
+                        // SESION Y TOKEN CSRF
+                        .requestMatchers(
+                                HttpMethod.GET,
                                 "/api/v1/sesion/me",
                                 "/api/v1/sesion/csrf"
-                        )
-                        .hasAnyRole(
+                        ).hasAnyRole(
                                 "COLECTOR",
                                 "COLECTOR_GENERAL",
                                 "ESTUDIANTE",
                                 "DOCENTE"
                         )
 
+                        // ANULACIONES
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/v1/cobros/*/anulacion"
+                        ).hasRole("COLECTOR_GENERAL")
+
+                        // REGISTRO DE COBROS
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/v1/cobros"
+                        ).hasAnyRole(
+                                "COLECTOR",
+                                "COLECTOR_GENERAL"
+                        )
+
+                        // CONSULTA Y DESCARGA DE COMPROBANTES
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/cobros",
+                                "/api/v1/cobros/*",
+                                "/api/v1/cobros/*/pdf"
+                        ).hasAnyRole(
+                                "COLECTOR",
+                                "COLECTOR_GENERAL",
+                                "ESTUDIANTE",
+                                "DOCENTE"
+                        )
+
+                        // APERTURA Y CIERRE DE CAJA
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/v1/turnos-caja",
+                                "/api/v1/turnos-caja/*/cierre"
+                        ).hasAnyRole(
+                                "COLECTOR",
+                                "COLECTOR_GENERAL"
+                        )
+
+                        // CONSULTA DE TURNOS DE CAJA
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/turnos-caja/actual",
+                                "/api/v1/turnos-caja/*"
+                        ).hasAnyRole(
+                                "COLECTOR",
+                                "COLECTOR_GENERAL"
+                        )
+
+                        // BUSQUEDA DE PERSONAS POR CARNET
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/estado-cuenta"
+                        ).hasAnyRole(
+                                "COLECTOR",
+                                "COLECTOR_GENERAL"
+                        )
+
+                        // ESTADO DE CUENTA Y SOLVENCIA
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/estado-cuenta/*",
+                                "/api/v1/solvencia/*"
+                        ).hasAnyRole(
+                                "COLECTOR",
+                                "COLECTOR_GENERAL",
+                                "ESTUDIANTE",
+                                "DOCENTE"
+                        )
+
+                        // CONSULTA DEL CATALOGO
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/catalogo/aranceles",
+                                "/api/v1/catalogo/aranceles/*/tarifas"
+                        ).hasAnyRole(
+                                "COLECTOR",
+                                "COLECTOR_GENERAL"
+                        )
+
+                        // CREACION DE ARANCELES Y TARIFAS
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/v1/catalogo/aranceles",
+                                "/api/v1/catalogo/aranceles/*/tarifas"
+                        ).hasRole("COLECTOR_GENERAL")
+
+                        // MODIFICACION DE ARANCELES
+                        .requestMatchers(
+                                HttpMethod.PATCH,
+                                "/api/v1/catalogo/aranceles/*",
+                                "/api/v1/catalogo/aranceles/*/estado"
+                        ).hasRole("COLECTOR_GENERAL")
+
+                        // REPORTES DE RECAUDACION
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/reportes/recaudacion"
+                        ).hasRole("COLECTOR_GENERAL")
+
+                        // DENEGAR CUALQUIER ENDPOINT NO AUTORIZADO
                         .anyRequest().denyAll()
                 )
+
 
                 .exceptionHandling(errores -> errores
                         .defaultAuthenticationEntryPointFor(

@@ -13,14 +13,18 @@ CREATE TABLE IF NOT EXISTS persona (
 -- 2. USUARIOS Y ROLES
 -- ============================================
 CREATE TABLE IF NOT EXISTS usuario (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                                       id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     username        VARCHAR(100) UNIQUE NOT NULL,
     email           VARCHAR(150) UNIQUE NOT NULL,
     activo          BOOLEAN DEFAULT TRUE,
     creado_en       TIMESTAMP DEFAULT NOW(),
     idp_subject     VARCHAR(200),
+    idp_issuer      VARCHAR(255),
     persona_id      UUID REFERENCES persona(id)
-);
+    );
+
+CREATE UNIQUE INDEX IF NOT EXISTS usuario_idp_identidad_unique
+    ON usuario (idp_issuer, idp_subject);
 
 CREATE TABLE IF NOT EXISTS rol (
     id              SERIAL PRIMARY KEY,
@@ -162,9 +166,8 @@ CREATE TABLE IF NOT EXISTS evento_auditoria (
 -- 8. DATOS INICIALES (ROLES)
 -- ============================================
 INSERT INTO rol (nombre) VALUES
-    ('COLECTOR'),
-    ('COLECTOR_GENERAL'),
-    ('ESTUDIANTE'),
-    ('DOCENTE'),
-    ('ADMIN_LOCAL')
-ON CONFLICT (nombre) DO NOTHING;
+        ('COLECTOR'),
+        ('COLECTOR_GENERAL'),
+        ('ESTUDIANTE'),
+        ('DOCENTE')
+    ON CONFLICT (nombre) DO NOTHING;

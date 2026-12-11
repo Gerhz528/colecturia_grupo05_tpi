@@ -259,7 +259,7 @@ function AnulacionesContenido() {
           <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-right text-xs">
             <span className="block text-slate-500">Supervisor Autorizado</span>
             <strong className="text-slate-900">
-              {usuario?.nombre} ({usuario?.username})
+              {usuario?.nombre} ({usuario?.roles?.join(', ')})
             </strong>
           </div>
         </div>

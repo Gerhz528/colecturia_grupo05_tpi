@@ -1,296 +1,166 @@
-import { useEffect, useState } from 'react'
 
-const menusPorRol = {
-    COLECTOR: [
-        'Caja',
-        'Registrar cobros',
-        'Comprobantes',
-        'Turnos de caja'
-    ],
+import { useEffect, useState } from 'react';
+import { Outlet, Link } from 'react-router-dom';
+import { solicitar } from './apis/colecturia';
+import { useAuthStore } from './store/authStore';
 
-    COLECTOR_GENERAL: [
-        'Aranceles',
-        'Tarifas',
-        'Reportes',
-        'Anulaciones'
-    ],
-
-    ESTUDIANTE: [
-        'Mis matrículas',
-        'Mis cuotas',
-        'Mis multas',
-        'Mis pagos y comprobantes',
-        'Consultar solvencia'
-    ],
-
-    DOCENTE: [
-        'Mis multas',
-        'Renovación',
-        'Historial de pagos'
-    ]
-}
+const ROLES_PERMITIDOS = [
+    'COLECTOR',
+    'COLECTOR_GENERAL',
+    'ESTUDIANTE',
+    'DOCENTE'
+];
 
 export default function AccesoColecturia() {
 
-    const [sesion, setSesion] = useState(null)
-    const [cargando, setCargando] = useState(true)
-    const [cerrando, setCerrando] = useState(false)
-    const [error, setError] = useState(null)
+    const usuario = useAuthStore(state => state.usuario);
 
-    // CONSULTAR LA SESION AL CARGAR REACT
+    const establecerSesion = useAuthStore(
+        state => state.establecerSesion
+    );
+
+    const limpiarSesion = useAuthStore(
+        state => state.limpiarSesion
+    );
+
+    const [cargando, setCargando] = useState(true);
+    const [error, setError] = useState('');
 
     useEffect(() => {
 
-        const controlador = new AbortController()
+        const controlador = new AbortController();
 
         async function consultarSesion() {
 
+            setCargando(true);
+            setError('');
+
             try {
 
-                const respuesta = await fetch(
-                    '/api/v1/sesion/me',
-                    {
-                        method: 'GET',
-                        credentials: 'same-origin',
-                        cache: 'no-store',
-                        signal: controlador.signal
-                    }
-                )
+                const perfil = await solicitar('/sesion/me', {
+                    signal: controlador.signal
+                });
 
-                if (respuesta.status === 401) {
-                    setSesion(null)
-                    return
-                }
+                if (controlador.signal.aborted) return;
 
-                if (respuesta.status === 403) {
-                    throw new Error(
-                        'Tu cuenta no tiene autorización para acceder a Colecturía.'
+                if (
+                    !perfil?.usuarioId ||
+                    !perfil?.personaId ||
+                    !Array.isArray(perfil.roles) ||
+                    !perfil.roles.some(
+                        rol => ROLES_PERMITIDOS.includes(rol)
                     )
-                }
-
-                if (!respuesta.ok) {
+                ) {
                     throw new Error(
-                        `No se pudo consultar la sesión (HTTP ${respuesta.status}).`
-                    )
+                        'La identidad institucional recibida no es valida.'
+                    );
                 }
 
-                const perfil = await respuesta.json()
+                establecerSesion(perfil);
 
-                if (!Array.isArray(perfil.roles)) {
-                    throw new Error(
-                        'La respuesta no contiene roles válidos.'
-                    )
+            } catch (e) {
+
+                if (controlador.signal.aborted) return;
+
+                limpiarSesion();
+
+                if (e.estado === 401) {
+                    return;
                 }
 
-                if (!controlador.signal.aborted) {
-                    setSesion(perfil)
-                }
-
-            } catch (error) {
-
-                if (!controlador.signal.aborted) {
-                    setError(error.message)
+                if (e.estado === 403) {
+                    setError(
+                        'Tu cuenta no tiene permisos para acceder a Colecturia.'
+                    );
+                } else {
+                    setError(e.message);
                 }
 
             } finally {
 
                 if (!controlador.signal.aborted) {
-                    setCargando(false)
+                    setCargando(false);
                 }
+
             }
         }
 
-        consultarSesion()
+        consultarSesion();
 
-        return () => controlador.abort()
+        return () => controlador.abort();
 
-    }, [])
-
-    // INICIAR SESION CON CAMPUS
+    }, [establecerSesion, limpiarSesion]);
 
     function iniciarSesion() {
-
         window.location.assign(
             '/oauth2/authorization/campus'
-        )
+        );
     }
-
-    // CERRAR SESION CON PROTECCION CSRF
-
-    async function cerrarSesion() {
-
-        if (cerrando) return
-
-        setCerrando(true)
-        setError(null)
-
-        try {
-
-            const respuestaCsrf = await fetch(
-                '/api/v1/sesion/csrf',
-                {
-                    method: 'GET',
-                    credentials: 'same-origin',
-                    cache: 'no-store'
-                }
-            )
-
-            if (respuestaCsrf.status === 401) {
-                setSesion(null)
-                return
-            }
-
-            if (!respuestaCsrf.ok) {
-                throw new Error(
-                    `No se pudo obtener el token CSRF (HTTP ${respuestaCsrf.status}).`
-                )
-            }
-
-            const csrf = await respuestaCsrf.json()
-
-            if (!csrf.headerName || !csrf.token) {
-                throw new Error(
-                    'El token CSRF recibido no es válido.'
-                )
-            }
-
-            const respuesta = await fetch(
-                '/api/v1/sesion/logout',
-                {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    cache: 'no-store',
-                    headers: {
-                        [csrf.headerName]: csrf.token
-                    }
-                }
-            )
-
-            if (respuesta.status !== 204) {
-                throw new Error(
-                    `No se pudo cerrar la sesión (HTTP ${respuesta.status}).`
-                )
-            }
-
-            setSesion(null)
-
-        } catch (error) {
-
-            setError(error.message)
-
-        } finally {
-
-            setCerrando(false)
-        }
-    }
-
-    // ESTADO DE CARGA
 
     if (cargando) {
-
         return (
-            <p role="status">
-                Comprobando sesión...
-            </p>
-        )
-    }
-
-    // USUARIO SIN SESION
-
-    if (!sesion) {
-
-        return (
-            <section>
-
-                <h2>Acceso a Colecturía</h2>
-
-                <p>
-                    Inicia sesión utilizando tu cuenta
-                    institucional.
+            <div className="min-h-screen grid place-items-center bg-slate-100">
+                <p role="status">
+                    Comprobando sesion institucional...
                 </p>
-
-                <button
-                    type="button"
-                    onClick={iniciarSesion}
-                >
-                    Iniciar sesión con Campus
-                </button>
-
-                {error && (
-                    <p role="alert">{error}</p>
-                )}
-
-            </section>
-        )
+            </div>
+        );
     }
 
-    // OBTENER MENU SEGUN LOS ROLES
-
-    const opciones = [
-        ...new Set(
-            sesion.roles.flatMap(
-                rol => menusPorRol[rol] || []
-            )
-        )
-    ]
-
-    // USUARIO AUTENTICADO
+    if (usuario) {
+        return <Outlet />;
+    }
 
     return (
+        <div className="min-h-screen flex items-center justify-center bg-slate-100 p-5">
 
-        <section>
+            <section className="w-full max-w-md rounded-xl bg-white shadow-lg overflow-hidden">
 
-            <p>
-                Sesión iniciada como{' '}
-                <strong>{sesion.usuario}</strong>
-            </p>
+                <header className="bg-red-950 p-6 text-white">
+                    <p className="text-sm text-red-200">
+                        Universidad de El Salvador
+                    </p>
+                    <h1 className="text-2xl font-bold">
+                        Sistema de Colecturia
+                    </h1>
+                </header>
 
-            <p>
-                Roles: {sesion.roles.join(', ')}
-            </p>
+                <div className="space-y-5 p-6">
 
-            <hr />
+                    <h2 className="text-xl font-semibold">
+                        Inicio de sesion
+                    </h2>
 
-            <h2>Menú de Colecturía</h2>
+                    <p className="text-sm text-slate-600">
+                        Utiliza tu cuenta institucional para
+                        acceder al sistema.
+                    </p>
 
-            {opciones.length > 0 ? (
+                    {error && (
+                        <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
+                            {error}
+                        </p>
+                    )}
 
-                <ul>
+                    <button
+                        type="button"
+                        onClick={iniciarSesion}
+                        className="w-full rounded-lg bg-red-900 p-3 font-semibold text-white hover:bg-red-800"
+                    >
+                        Iniciar sesion con Campus
+                    </button>
 
-                    {opciones.map(opcion => (
+                    <Link
+                        to="/verificar-qr/consulta"
+                        className="block text-center text-sm text-slate-600 underline"
+                    >
+                        Verificar un comprobante QR
+                    </Link>
 
-                        <li key={opcion}>
-                            {opcion}
-                        </li>
+                </div>
 
-                    ))}
+            </section>
 
-                </ul>
-
-            ) : (
-
-                <p>
-                    No tienes opciones disponibles.
-                </p>
-
-            )}
-
-            <hr />
-
-            <button
-                type="button"
-                onClick={cerrarSesion}
-                disabled={cerrando}
-            >
-                {cerrando
-                    ? 'Cerrando sesión...'
-                    : 'Cerrar sesión'}
-            </button>
-
-            {error && (
-                <p role="alert">{error}</p>
-            )}
-
-        </section>
-    )
+        </div>
+    );
 }
