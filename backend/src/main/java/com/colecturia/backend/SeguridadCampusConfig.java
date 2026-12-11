@@ -23,6 +23,10 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
+
 @Configuration
 @Profile("campus")
 public class SeguridadCampusConfig {
@@ -52,7 +56,10 @@ public class SeguridadCampusConfig {
                                 "/login/oauth2/code/campus"
                         ).permitAll()
 
-                        .requestMatchers("/api/v1/sesion/me")
+                        .requestMatchers(
+                                "/api/v1/sesion/me",
+                                "/api/v1/sesion/csrf"
+                        )
                         .hasAnyRole(
                                 "COLECTOR",
                                 "COLECTOR_GENERAL",
@@ -85,7 +92,7 @@ public class SeguridadCampusConfig {
                         )
 
                         .defaultSuccessUrl(
-                                "https://10.77.5.10:8090/api/v1/sesion/me",
+                                "https://10.77.5.10:8090/",
                                 true
                         )
 
@@ -94,11 +101,24 @@ public class SeguridadCampusConfig {
                         )
                 );
 
+        http.logout(logout -> logout
+                .logoutUrl("/api/v1/sesion/logout")
+                .invalidateHttpSession(true)
+                .clearAuthentication(true)
+                .logoutSuccessHandler(
+                        new HttpStatusReturningLogoutSuccessHandler(
+                                HttpStatus.NO_CONTENT
+                        )
+                )
+        );
+
         return http.build();
     }
 
     @Bean
-    GrantedAuthoritiesMapper rolesCampus() {
+    GrantedAuthoritiesMapper rolesCampus(
+            IdentidadCampusService identidadService
+    ) {
 
         return autoridades -> {
 
@@ -106,46 +126,69 @@ public class SeguridadCampusConfig {
 
             for (GrantedAuthority autoridad : autoridades) {
 
-                if (autoridad instanceof OidcUserAuthority oidc) {
+                if (!(autoridad instanceof OidcUserAuthority oidc)) {
+                    continue;
+                }
 
-                    Object claim = oidc.getIdToken()
-                            .getClaims()
-                            .get("roles");
+                var token = oidc.getIdToken();
 
-                    if (!(claim instanceof List<?> rolesExternos)) {
+                String issuer = token.getIssuer().toString();
+                String subject = token.getSubject();
+
+                var identidad = identidadService
+                        .consultarIdentidad(issuer, subject)
+                        .orElseThrow(() ->
+                                new OAuth2AuthenticationException(
+                                        new OAuth2Error("access_denied")
+                                )
+                        );
+
+                Object claim = token.getClaims().get("roles");
+
+                if (!(claim instanceof List<?> rolesExternos)) {
+                    continue;
+                }
+
+                for (Object valor : rolesExternos) {
+
+                    if (!(valor instanceof String rol)) {
                         continue;
                     }
 
-                    for (Object valor : rolesExternos) {
+                    String rolInterno = switch (rol) {
 
-                        if (!(valor instanceof String rol)) {
-                            continue;
-                        }
+                        case "G05_COLECTOR_GENERAL" ->
+                                "COLECTOR_GENERAL";
 
-                        switch (rol) {
+                        case "G05_COLECTOR" ->
+                                "COLECTOR";
 
-                            case "G05_COLECTOR_GENERAL" ->
-                                    roles.add(new SimpleGrantedAuthority(
-                                            "ROLE_COLECTOR_GENERAL"
-                                    ));
+                        case "ESTUDIANTE" ->
+                                "ESTUDIANTE";
 
-                            case "G05_COLECTOR" ->
-                                    roles.add(new SimpleGrantedAuthority(
-                                            "ROLE_COLECTOR"
-                                    ));
+                        case "DOCENTE" ->
+                                "DOCENTE";
 
-                            case "ESTUDIANTE" ->
-                                    roles.add(new SimpleGrantedAuthority(
-                                            "ROLE_ESTUDIANTE"
-                                    ));
+                        default -> null;
+                    };
 
-                            case "DOCENTE" ->
-                                    roles.add(new SimpleGrantedAuthority(
-                                            "ROLE_DOCENTE"
-                                    ));
-                        }
+                    if (rolInterno != null
+                            && identidad.roles().contains(rolInterno)) {
+
+                        roles.add(
+                                new SimpleGrantedAuthority(
+                                        "ROLE_" + rolInterno
+                                )
+                        );
                     }
                 }
+            }
+
+            if (roles.isEmpty()) {
+
+                throw new OAuth2AuthenticationException(
+                        new OAuth2Error("access_denied")
+                );
             }
 
             return roles;
