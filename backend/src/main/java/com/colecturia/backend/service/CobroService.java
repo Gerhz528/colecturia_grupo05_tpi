@@ -6,6 +6,7 @@ import com.colecturia.backend.dto.RegistroCobroResult;
 import com.colecturia.backend.entity.*;
 import com.colecturia.backend.repository.*;
 import com.colecturia.backend.exception.CobroException;
+import com.colecturia.backend.notificaciones.NotificacionCobroService;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
 import org.springframework.stereotype.Service;
@@ -37,6 +38,7 @@ public class CobroService {
     private final AccesoCajaService acceso;
     private final IdempotenciaCobroService idempotencia;
     private final AuditoriaCajaService auditoria;
+    private final NotificacionCobroService notificaciones;
 
     public CobroService(PersonaRepository personaRepository,
                         ObligacionRepository obligacionRepository,
@@ -44,7 +46,8 @@ public class CobroService {
                         CobroRepository cobroRepository,
                         DetalleCobroRepository detalleCobroRepository,
                         Validator validator, AccesoCajaService acceso,
-                        IdempotenciaCobroService idempotencia, AuditoriaCajaService auditoria) {
+                        IdempotenciaCobroService idempotencia, AuditoriaCajaService auditoria,
+                        NotificacionCobroService notificaciones) {
         this.personaRepository = personaRepository;
         this.obligacionRepository = obligacionRepository;
         this.turnoCajaRepository = turnoCajaRepository;
@@ -54,6 +57,7 @@ public class CobroService {
         this.acceso = acceso;
         this.idempotencia = idempotencia;
         this.auditoria = auditoria;
+        this.notificaciones = notificaciones;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -146,6 +150,7 @@ public class CobroService {
                 Map.of("turnoCajaId", turno.getId().toString(), "total", total,
                         "medioPago", cobro.getMedioPago()));
         idempotencia.completar(usuarioId, clave, response);
+        notificaciones.encolar(persona.getId(), response);
         return new RegistroCobroResult(response, false);
     }
 

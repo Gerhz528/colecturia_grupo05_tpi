@@ -1,5 +1,11 @@
 # Backend: ejecución local
 
+## Notificaciones de pagos con Mensajería (grupo 7)
+
+El backend guarda un aviso junto a cada cobro nuevo y procesa sus envíos después de confirmar la transacción. El envío está desactivado por defecto. Antes de reiniciar una base existente, aplica [20261211_04_notificaciones.sql](src/main/resources/db/migrations/20261211_04_notificaciones.sql) con el backend detenido. No se agregan tablas: se amplía `notificacion`, conservando los avisos anteriores como históricos.
+
+La configuración, el comando con entrada oculta de la clave API, el destinatario de prueba y las consultas de seguimiento se describen en [NOTIFICACIONES.md](NOTIFICACIONES.md). La aceptación por Mensajería y la llegada al buzón son verificaciones distintas.
+
 ## Integración del navegador sin inicio de sesión
 
 El comando habitual `run-local.ps1` selecciona explícitamente `dev-local`, también si la terminal conservaba otro perfil. La selección se restaura al finalizar el script. Para ejecutar OIDC posteriormente, utiliza `-ApplicationProfile oidc` y la configuración real de Gerson.

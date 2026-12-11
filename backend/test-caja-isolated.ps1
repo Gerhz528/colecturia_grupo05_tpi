@@ -26,7 +26,7 @@ New-Item -ItemType Directory -Path $testDirectory -Force | Out-Null
 $previousEnvironment = @{}
 foreach ($name in @('SPRING_DATASOURCE_URL','SPRING_DATASOURCE_USERNAME','SPRING_DATASOURCE_PASSWORD',
         'SPRING_PROFILES_ACTIVE','SPRING_PROFILES_INCLUDE','RUN_POSTGRES_INTEGRATION',
-        'RUN_CAJA_POSTGRES_ISOLATED','CAJA_ISOLATED_DATA_DIRECTORY')) {
+        'RUN_CAJA_POSTGRES_ISOLATED','CAJA_ISOLATED_DATA_DIRECTORY','NOTIFICACIONES_HABILITADAS')) {
     $previousEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
 }
 $started = $false
@@ -43,8 +43,11 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo crear la base aislada.' }
     & (Join-Path $PostgresBin 'psql.exe') -X -h 127.0.0.1 -p $Port -U postgres -d colecturia_db -v ON_ERROR_STOP=1 -f $schemaFile
     if ($LASTEXITCODE -ne 0) { throw 'Fallo la creacion del esquema aislado.' }
-    # La migracion debe poder repetirse tambien sobre una instalacion nueva.
-    foreach ($migration in @('20261208_02_caja_idempotencia.sql', '20261209_03_comprobantes.sql')) {
+    # Aviso historico: debe sobrevivir a la migracion sin entrar a la cola de envios.
+    & (Join-Path $PostgresBin 'psql.exe') -X -h 127.0.0.1 -p $Port -U postgres -d colecturia_db -v ON_ERROR_STOP=1 -c "INSERT INTO notificacion(id,tipo,mensaje,enviada_en) VALUES ('00000000-0000-4000-8000-000000000704','MIGRACION_PRUEBA','Aviso historico conservado','2026-01-02 03:04:05');"
+    if ($LASTEXITCODE -ne 0) { throw 'Fallo la preparacion del aviso historico.' }
+    # Las migraciones deben poder repetirse sobre una instalacion nueva o anterior.
+    foreach ($migration in @('20261208_02_caja_idempotencia.sql', '20261209_03_comprobantes.sql', '20261211_04_notificaciones.sql')) {
         foreach ($attempt in 1..2) {
             & (Join-Path $PostgresBin 'psql.exe') -X -h 127.0.0.1 -p $Port -U postgres -d colecturia_db -v ON_ERROR_STOP=1 -f (Join-Path 'src\main\resources\db\migrations' $migration)
             if ($LASTEXITCODE -ne 0) { throw "Fallo la migracion $migration en el intento $attempt." }
@@ -58,8 +61,9 @@ try {
     $env:RUN_POSTGRES_INTEGRATION = 'true'
     $env:RUN_CAJA_POSTGRES_ISOLATED = 'true'
     $env:CAJA_ISOLATED_DATA_DIRECTORY = $dataDirectory
+    $env:NOTIFICACIONES_HABILITADAS = 'false'
     Write-Host "Ejecutando las pruebas en PostgreSQL aislado, puerto $Port."
-    & .\mvnw.cmd --batch-mode --no-transfer-progress '-Dtest=CobroServiceTests,CobroControllerTests,AccesoCajaServiceTests,IdempotenciaCobroServiceTests,TurnoCajaControllerTests,CobroPostgresIT,CajaPostgresIT,ComprobantePdfServiceTests,ComprobantesSecurityTests,ComprobantePostgresIT,IdentidadOperacionServiceTests,IntegracionLocalPostgresIT' '-Dsurefire.useManifestOnlyJar=false' test
+    & .\mvnw.cmd --batch-mode --no-transfer-progress '-Dtest=CobroServiceTests,CobroControllerTests,AccesoCajaServiceTests,IdempotenciaCobroServiceTests,TurnoCajaControllerTests,CobroPostgresIT,CajaPostgresIT,ComprobantePdfServiceTests,ComprobantesSecurityTests,ComprobantePostgresIT,IdentidadOperacionServiceTests,IntegracionLocalPostgresIT,ClienteMensajeriaTests,NotificacionesPostgresIT' '-Dsurefire.useManifestOnlyJar=false' test
     if ($LASTEXITCODE -ne 0) { throw "Las pruebas terminaron con codigo $LASTEXITCODE." }
 }
 finally {

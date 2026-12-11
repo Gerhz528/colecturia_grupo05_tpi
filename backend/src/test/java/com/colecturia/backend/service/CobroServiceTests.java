@@ -3,6 +3,7 @@ package com.colecturia.backend.service;
 import com.colecturia.backend.dto.CobroRequest;
 import com.colecturia.backend.entity.*;
 import com.colecturia.backend.exception.CobroException;
+import com.colecturia.backend.notificaciones.NotificacionCobroService;
 import com.colecturia.backend.repository.*;
 import org.springframework.security.oauth2.jwt.Jwt;
 import jakarta.validation.ConstraintViolationException;
@@ -44,6 +45,7 @@ class CobroServiceTests {
     @Mock private AccesoCajaService acceso;
     @Mock private IdempotenciaCobroService idempotencia;
     @Mock private AuditoriaCajaService auditoria;
+    @Mock private NotificacionCobroService notificaciones;
     private final UUID actor = UUID.randomUUID();
     private final UUID clave = UUID.randomUUID();
     private final Jwt token = Jwt.withTokenValue("prueba").header("alg", "RS256").subject(actor.toString()).build();
@@ -68,7 +70,7 @@ class CobroServiceTests {
 
     @BeforeEach
     void prepare() {
-        service = new CobroService(personas, obligaciones, turnos, cobros, detalles, validator, acceso, idempotencia, auditoria);
+        service = new CobroService(personas, obligaciones, turnos, cobros, detalles, validator, acceso, idempotencia, auditoria, notificaciones);
         lenient().when(acceso.exigirColector(token)).thenReturn(actor);
         persona = new Persona();
         persona.setId(UUID.randomUUID());

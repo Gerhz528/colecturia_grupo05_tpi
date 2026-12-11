@@ -145,8 +145,31 @@ CREATE TABLE IF NOT EXISTS notificacion (
     persona_id      UUID REFERENCES persona(id),
     tipo            VARCHAR(50) NOT NULL,
     mensaje         TEXT,
-    enviada_en      TIMESTAMP DEFAULT NOW()
+    enviada_en      TIMESTAMP,
+    cobro_id                UUID REFERENCES cobro(id),
+    origen                  VARCHAR(100),
+    asunto                  VARCHAR(200),
+    destinatario            VARCHAR(150),
+    clave_idempotencia      VARCHAR(100),
+    estado                  VARCHAR(20) NOT NULL DEFAULT 'HISTORICA',
+    intentos                INTEGER NOT NULL DEFAULT 0,
+    creada_en               TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    proximo_intento_en      TIMESTAMPTZ,
+    reserva_id              UUID,
+    reservada_hasta         TIMESTAMPTZ,
+    id_mensaje              VARCHAR(255),
+    ultimo_http             SMALLINT,
+    ultimo_error            VARCHAR(300),
+    CONSTRAINT ck_notificacion_estado CHECK (estado IN ('HISTORICA','PENDIENTE','EN_PROCESO','REINTENTO','ACEPTADA','BLOQUEADA','AGOTADA','CANCELADA')),
+    CONSTRAINT ck_notificacion_intentos CHECK (intentos >= 0),
+    CONSTRAINT ck_notificacion_reserva CHECK ((estado = 'EN_PROCESO') = (reserva_id IS NOT NULL AND reservada_hasta IS NOT NULL) AND ((reserva_id IS NULL) = (reservada_hasta IS NULL))),
+    CONSTRAINT ck_notificacion_payload CHECK (estado = 'HISTORICA' OR (cobro_id IS NOT NULL AND tipo = 'CONFIRMACION_PAGO' AND origen IS NOT NULL AND asunto IS NOT NULL AND mensaje IS NOT NULL AND clave_idempotencia IS NOT NULL AND (estado = 'BLOQUEADA' OR destinatario IS NOT NULL)))
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_notificacion_cobro_tipo ON public.notificacion (cobro_id, tipo);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_notificacion_clave ON public.notificacion (clave_idempotencia);
+CREATE INDEX IF NOT EXISTS ix_notificacion_pendiente ON public.notificacion (proximo_intento_en, creada_en)
+    WHERE estado IN ('PENDIENTE','REINTENTO','EN_PROCESO');
 
 CREATE TABLE IF NOT EXISTS evento_auditoria (
     id              BIGSERIAL PRIMARY KEY,
