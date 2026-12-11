@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/public/qr/{{qr}}"
+method: GET
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", () => pm.response.to.have.status(200));
+      const result=pm.response.json();
+      pm.test("Estado conocido", () => pm.expect(["VALIDO","ANULADO"]).to.include(result.estado));
+      if(result.estado === "ANULADO") pm.test("Anulado sin datos del cobro", () => pm.expect(Object.keys(result).sort()).to.eql(["anulado","estado","qr"]));
+    language: text/javascript
+order: 7000

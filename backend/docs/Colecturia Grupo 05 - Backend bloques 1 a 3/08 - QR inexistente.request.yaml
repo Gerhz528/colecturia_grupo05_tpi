@@ -1,0 +1,10 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/public/qr/ffffffff-ffff-4fff-8fff-ffffffffffff"
+method: GET
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: pm.test("QR inexistente", () => pm.response.to.have.status(404));
+    language: text/javascript
+order: 8000

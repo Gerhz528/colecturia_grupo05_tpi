@@ -1,0 +1,10 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/cobros/{{cobroId}}"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", () => pm.response.to.have.status(200));
+      pm.test("Identificador conservado", () => pm.expect(pm.response.json().cobroId).to.eql(pm.collectionVariables.get("cobroId")));
+    language: text/javascript
+order: 5000

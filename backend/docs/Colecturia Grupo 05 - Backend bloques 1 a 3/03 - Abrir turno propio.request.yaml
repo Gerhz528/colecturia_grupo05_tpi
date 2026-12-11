@@ -1,0 +1,18 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/turnos-caja"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "caja": "{{caja}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Turno creado", () => pm.response.to.have.status(201));
+      if (pm.response.code === 201) pm.collectionVariables.set("turnoCajaId", pm.response.json().turnoCajaId);
+    language: text/javascript
+order: 3000

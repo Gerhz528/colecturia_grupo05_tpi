@@ -1,0 +1,18 @@
+$kind: collection
+description: "Completar token y UUID reales en las variables locales. Los importes 13.50 son ejemplos: ajustarlos al total exacto de la obligacion. No ejecutar apertura/cobro/cierre con datos que no sean de demostracion. Para otro pago, vaciar idempotencyKey; para reintentar, conservarla."
+variables:
+  baseUrl: http://localhost:8081
+  token: ""
+  personaId: ""
+  obligacionId: ""
+  caja: CAJA-DEMO
+  turnoCajaId: ""
+  cobroId: ""
+  qr: ""
+  idempotencyKey: ""
+auth:
+  - id: bd333c36-bc03-4efa-abf8-58d4925c1aad
+    type: bearer
+    name: bearer auth
+    credentials:
+      token: "{{token}}"
