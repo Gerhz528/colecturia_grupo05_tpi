@@ -1,0 +1,102 @@
+ESTADO DE INTEGRACIÓN DEL FRONTEND Y BACKEND
+Proyecto: Sistema de Colecturía - Grupo 05
+Rama: Alejandro
+Fecha: 10 de diciembre de 2026
+
+Este documento resume lo integrado en la rama Alejandro y las funciones que todavía falta conectar o implementar. El modo actual de trabajo es local, sin inicio de sesión. Las operaciones conectadas utilizan la API y la base PostgreSQL configurada en el backend.
+
+
+1. FUNCIONES YA CONECTADAS
+
+1.1. Selección del operador
+Permite elegir un usuario activo existente en PostgreSQL con rol COLECTOR o COLECTOR_GENERAL. La selección identifica al responsable de las operaciones; no sustituye la autenticación.
+
+1.2. Consulta de cuenta del titular
+Permite buscar por carnet y consultar los datos del titular, la deuda, la solvencia, las obligaciones pendientes y los últimos pagos registrados.
+
+1.3. Apertura y consulta de caja
+Permite abrir un turno de caja y consultar su estado, respetando las reglas de apertura y propiedad del turno.
+
+1.4. Registro de cobros
+Permite cobrar obligaciones pendientes con efectivo, cheque o tarjeta. Incluye validaciones y prevención de cobros duplicados mediante una clave de idempotencia.
+El registro con tarjeta guarda el medio y la referencia; no realiza una transacción bancaria.
+
+1.5. Consulta de comprobantes
+Permite consultar el historial paginado, filtrar por carnet y abrir el detalle de un cobro registrado.
+
+1.6. Descarga de comprobantes
+Permite descargar el comprobante real en PDF desde la API.
+
+1.7. Verificación pública por QR
+Permite consultar si un comprobante es válido o está anulado, sin iniciar sesión.
+
+1.8. Arqueo y cierre de caja
+Permite consultar los totales por medio de pago, registrar el efectivo contado, las diferencias y su observación, y cerrar el turno.
+
+1.9. Consulta del catálogo de aranceles y tarifas
+Permite buscar aranceles por nombre, filtrar activos e inactivos, paginar los resultados y consultar las tarifas por arancel, con monto, calidad institucional y vigencia para una fecha.
+Este módulo actualmente es solo de consulta.
+
+PUBLICACIÓN EN GITHUB
+Todas las funciones anteriores están incluidas en la rama Alejandro de GitHub.
+Último commit de esta integración: c7791df.
+Mensaje: Conexion de la consulta del catalogo de aranceles y tarifas, sin inicio de sesion
+Repositorio: https://github.com/Gerhz528/colecturia_grupo05_tpi/tree/Alejandro
+
+
+2. FUNCIONES PENDIENTES DE CONECTAR O IMPLEMENTAR
+
+2.1. Administración del catálogo
+Falta implementar y conectar la creación y edición de aranceles y tarifas, y la activación o desactivación de aranceles. La consulta ya está conectada.
+
+2.2. Anulaciones
+Falta implementar la operación real de anulación, sus reglas y auditoría, y conectarla a la pantalla.
+Actualmente se reconoce un comprobante que ya esté anulado, pero no se puede anular desde la aplicación.
+
+2.3. Reportes de recaudación
+Falta obtener los movimientos, filtros, totales y exportaciones desde datos reales de la API. La vista conservada utiliza datos de ejemplo.
+
+2.4. Paneles por perfil
+Falta conectar los indicadores y resúmenes de Colector General, Administración y Miembro con información real.
+
+2.5. Administración de usuarios y roles
+Falta conectar la gestión de usuarios, asignación de roles y estados. El selector actual únicamente consulta operadores existentes; no administra usuarios ni roles.
+
+2.6. Monitor del entorno
+Falta sustituir los estados y latencias de ejemplo de los servicios por comprobaciones reales del entorno.
+
+2.7. Portal del miembro
+Falta conectar las pantallas personales de estado de cuenta y comprobantes con la identidad del usuario autenticado.
+
+2.8. Consulta sin conexión
+Falta reemplazar la demostración por almacenamiento real de consultas y comprobantes, con sus controles de privacidad.
+
+Las vistas pendientes se conservan en el proyecto, pero no están habilitadas como operaciones integradas en la navegación actual. Algunas requieren desarrollar la operación en el backend además de conectar la pantalla.
+
+
+3. INICIO Y CIERRE DE SESIÓN
+
+La integración de Keycloak con el flujo actual queda pendiente porque se decidió avanzar temporalmente sin inicio de sesión. El código de OIDC y Redis trabajado por Gerson se conserva para retomarlo.
+
+
+4. COORDINACIÓN CON BIBLIOTECA
+
+La API de consulta de solvencia existe en el backend. Falta validar con el equipo de Biblioteca el consumo de las consultas de solvencia y pagos. La existencia de estos servicios no significa que la conexión entre ambos sistemas ya esté validada.
+
+
+5. VALIDACIÓN MANUAL PENDIENTE
+
+La última verificación automática aprobó 131 pruebas, incluidas pruebas contra PostgreSQL temporal. También se comprobó la compilación del frontend.
+
+Queda pendiente completar y confirmar el recorrido manual sobre la base de trabajo del equipo:
+
+1) Seleccionar un operador existente.
+2) Abrir una caja.
+3) Consultar una persona con obligaciones pendientes.
+4) Registrar un cobro.
+5) Consultar y descargar el comprobante.
+6) Verificar el QR y revisar la actualización de la cuenta.
+7) Realizar el arqueo y cerrar la caja.
+8) Consultar aranceles y tarifas reales.
+
+Los cobros y cierres realizados en ese recorrido guardan operaciones reales en la base configurada. Las pruebas automáticas no sustituyen esta validación manual del equipo.

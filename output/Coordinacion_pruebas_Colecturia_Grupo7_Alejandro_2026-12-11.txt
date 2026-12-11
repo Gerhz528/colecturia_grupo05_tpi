@@ -1,0 +1,198 @@
+﻿COORDINACIÓN DE PRUEBAS DE INTEGRACIÓN
+COLECTURÍA, GRUPO 5 / MENSAJERÍA Y NOTIFICACIONES, GRUPO 7
+
+Les comparto cómo llevamos la integración y qué necesitamos hacer entre ambos grupos para comprobarla de principio a fin. La idea es que todos tengamos el mismo procedimiento y podamos identificar en qué parte ocurre cualquier problema.
+
+
+1. ESTADO ACTUAL DE NUESTRA PARTE
+
+En Colecturía ya dejamos implementado el bloque del backend que prepara la confirmación de un pago y se comunica con la API de Mensajería.
+
+Al registrar un cobro nuevo, guardamos el aviso en nuestra tabla notificacion, dentro de la misma transacción. Después, un proceso separado intenta enviarlo. Si Mensajería falla, el cobro confirmado permanece registrado y el aviso conserva su estado para poder revisarlo o reintentarlo.
+
+También dejamos implementadas la clave de idempotencia, la conservación del contenido original del mensaje, los reintentos de errores temporales y el seguimiento de los resultados. Las 169 pruebas automáticas pasaron, incluyendo la actualización desde el esquema anterior y la conservación de avisos históricos. Estas pruebas se ejecutaron con una base PostgreSQL temporal y un servidor de Mensajería local de prueba.
+
+Recibimos el archivo público server.crt y verificamos que incluye la IP 10.77.7.70. En la comprobación realizada, HTTPS validó correctamente el certificado y el servidor respondió 401 al consultar sin la clave API. Esa comprobación confirma la conexión HTTPS; todavía no hemos hecho el envío real autenticado ni confirmado que llegue un correo al buzón.
+
+Por eso, lo que podemos reportar por ahora es:
+
+"La integración del backend de Colecturía con el grupo 7 está implementada y las pruebas automáticas pasaron. La conexión HTTPS y el certificado ya se verificaron. Queda pendiente hacer la prueba conjunta de un pago y confirmar la llegada del correo."
+
+
+2. DATOS DE LA CONEXIÓN QUE VAMOS A UTILIZAR
+
+Servicio: Mensajería del grupo 7.
+Método: POST.
+URL: https://10.77.7.70:9443/api/v1/integracion/notificaciones
+Formato del contenido: application/json.
+Autenticación elegida: cabecera X-API-Key.
+Origen configurado en Colecturía: Colecturia.
+Destinatario acordado para la prueba: ce24001@ues.edu.sv.
+Certificado público recibido: server.crt.
+
+Usaremos el balanceador Nginx de 10.77.7.70. Las IP de los nodos nos sirven como referencia del entorno del grupo 7, pero nuestra aplicación enviará las solicitudes al balanceador.
+
+Nuestro backend enviará los cinco campos del contrato: origen, asunto, cuerpo, destinatario y clave_idempotencia.
+
+Para cada aviso conservaremos una clave con esta forma:
+
+colecturia-cobro-<UUID real del cobro>
+
+Esa clave se conserva cuando reintentamos el mismo aviso, junto con el mismo origen, asunto, cuerpo y destinatario.
+
+
+3. LO QUE NECESITAMOS PREPARAR CON EL GRUPO 7
+
+Compañeros del grupo 7, para la prueba necesitamos coordinar lo siguiente:
+
+a) Que el balanceador, los servicios y las dependencias necesarias estén disponibles durante la prueba, y que podamos acceder por la red/VPN correspondiente.
+
+b) Que confirmen que ce24001@ues.edu.sv corresponde a un usuario activo en Mensajería y que está autorizado para recibir los mensajes de prueba. También necesitamos identificar quién revisará ese buzón y nos confirmará la llegada.
+
+c) Que confirmen si este endpoint también envía al buzón institucional o si solamente registra el mensaje dentro de su plataforma. Si el correo requiere algún paso adicional, necesitamos dejarlo resuelto para que la prueba cumpla el objetivo de recibir un correo.
+
+d) Que confirmen que podemos utilizar Colecturia como valor del campo origen. También necesitamos conocer las restricciones de longitud de los campos y si el cuerpo debe ser texto plano o puede incluir HTML. Nuestro mensaje actual es texto plano.
+
+e) Que nos confirmen el alcance y el tiempo de conservación de las claves de idempotencia, además de los límites de solicitudes o indicaciones de reintento que apliquen.
+
+f) Que alguien del equipo pueda revisar los registros de Mensajería durante la prueba. Nosotros compartiremos el identificador del cobro y la clave de idempotencia; cuando recibamos una respuesta exitosa, también compartiremos id_mensaje para relacionar los registros de ambos sistemas.
+
+
+4. PREPARACIÓN DE NUESTRA BASE DE COLECTURÍA
+
+Esta parte nos corresponde al grupo 5. No necesitamos que el grupo 7 cambie nuestra base de datos.
+
+Primero aplicaremos la ampliación de la tabla notificacion. En una base que ya existía, tener actualizado el código no agrega automáticamente sus columnas.
+
+Pasos en pgAdmin:
+
+1) Detener nuestro backend con Ctrl+C.
+2) Seleccionar colecturia_db y abrir Query Tool.
+3) Abrir el siguiente archivo desde nuestro repositorio:
+
+backend/src/main/resources/db/migrations/20261211_05_notificaciones.sql
+
+4) Ejecutar el archivo completo con F5.
+5) Comprobar que termine sin errores y que la consulta final muestre las 19 columnas de notificacion.
+
+La migración conserva los registros anteriores como HISTORICA y los excluye del envío automático. No genera notificaciones de pagos anteriores. Si la ejecución falla dentro de una transacción, revisaremos el error y ejecutaremos ROLLBACK antes de corregir y repetir.
+
+Después verificaremos qué usuario local tiene el correo de prueba y a qué titular está asociado. Esta consulta solamente lee datos:
+
+SELECT u.id, u.username, u.email, u.activo AS usuario_activo,
+       u.persona_id, p.carnet, p.nombre, p.activo AS titular_activo
+FROM usuario u
+LEFT JOIN persona p ON p.id = u.persona_id
+WHERE lower(u.email) = lower('ce24001@ues.edu.sv');
+
+Debe existir un usuario activo vinculado mediante persona_id al titular correcto. Para ese titular debe existir exactamente un usuario activo relacionado, y necesitaremos una obligación pendiente acordada para la validación.
+
+Si no aparece una fila, persona_id está vacío o la relación no corresponde al titular de la prueba, resolveremos ese dato antes de cobrar. No asignaremos el correo a una persona cualquiera solo para hacer pasar la prueba.
+
+El operador de caja y el titular del pago pueden ser personas distintas. El operador registra la operación; el correo se obtiene del usuario vinculado al titular de la cuenta cobrada.
+
+
+5. INICIO DEL BACKEND PARA LA PRUEBA COORDINADA
+
+Los siguientes comandos nos corresponden al grupo 5 y se ejecutan desde la carpeta raíz de nuestro repositorio, donde están backend y frontend. El archivo server.crt debe estar en esa raíz. Cada compañero debe usar la ubicación de su propia copia del proyecto y el JDK que tenga instalado.
+
+En mi equipo iniciaré el backend así, después de detener cualquier instancia anterior:
+
+$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
+
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\backend\run-local-notificaciones.ps1" -DestinatarioPrueba "ce24001@ues.edu.sv"
+
+El script solicitará primero la clave API de Mensajería y después la contraseña de PostgreSQL. Ambas entradas son ocultas. Mantendré esa ventana abierta mientras hacemos la prueba.
+
+Este comando utiliza el modo local sin inicio de sesión y limita el procesamiento al correo ce24001@ues.edu.sv. Los avisos de otros destinatarios permanecen pendientes sin consumir intentos. También puede procesar avisos pendientes de ese mismo correo que se hayan preparado mientras el envío estaba desactivado, por lo que revisaremos la cola antes de activarlo.
+
+El comando habitual run-local.ps1 mantiene el envío desactivado por defecto, salvo que el entorno lo habilite expresamente. Para esta prueba usaré el lanzador específico de notificaciones.
+
+Si el frontend está apagado, lo iniciaré en otra ventana de PowerShell. Desde la raíz del repositorio:
+
+Set-Location -LiteralPath ".\frontend"
+npm.cmd run dev
+
+Luego abriré http://localhost:5173. Nuestro backend utiliza el puerto 8081 y el frontend dirige las solicitudes de la API hacia él. El grupo 7 no necesita iniciar nuestro frontend ni conectarse a nuestra base para recibir la solicitud del backend.
+
+
+6. PRIMERA PRUEBA: REGISTRAR UN PAGO Y RECIBIR EL CORREO
+
+Para esta prueba estaremos pendientes ambos grupos al mismo tiempo.
+
+Desde Colecturía, haré lo siguiente:
+
+1) Seleccionaré un operador de caja existente y activo.
+2) Consultaré la caja y abriré un turno si corresponde.
+3) Buscaré el carnet del titular asociado al correo ce24001@ues.edu.sv.
+4) Verificaré la obligación pendiente destinada a la prueba y su importe.
+5) Registraré el cobro desde el frontend y conservaré el identificador del comprobante.
+6) Esperaré el siguiente ciclo de procesamiento de notificaciones, aproximadamente 15 segundos. Ese intervalo corresponde al procesamiento de nuestra cola; no garantiza que el correo llegue al buzón en ese mismo tiempo.
+7) Consultaré el resultado en nuestra base.
+
+Usaré esta consulta para revisar los avisos del correo de prueba:
+
+SELECT n.id, n.cobro_id, p.carnet, n.destinatario, n.estado,
+       n.intentos, n.ultimo_http, n.id_mensaje, n.ultimo_error,
+       n.creada_en, n.proximo_intento_en, n.enviada_en
+FROM notificacion n
+LEFT JOIN persona p ON p.id = n.persona_id
+WHERE lower(n.destinatario) = lower('ce24001@ues.edu.sv')
+ORDER BY n.creada_en DESC
+LIMIT 10;
+
+Si no aparece el aviso en esa consulta, también revisaré los registros más recientes sin filtrar por destinatario, porque un problema al resolver el correo puede dejarlo vacío y bloquear el aviso:
+
+SELECT id, cobro_id, persona_id, destinatario, estado, ultimo_error
+FROM notificacion
+ORDER BY creada_en DESC
+LIMIT 10;
+
+Mientras tanto, el grupo 7 revisará si recibió la solicitud con origen Colecturia, identificará el mensaje y confirmará su destinatario. El responsable del buzón comprobará que el correo efectivamente llegó y que el contenido corresponde al pago realizado.
+
+La respuesta inicial esperada de Mensajería es HTTP 201, con ok=true e id_mensaje. Cuando validamos esa respuesta, nuestro registro pasa a ACEPTADA.
+
+La prueba estará completa cuando podamos relacionar el cobro de Colecturía con el mensaje de Mensajería y con el correo recibido en el buzón. ACEPTADA confirma el registro remoto; la llegada al correo la confirmaremos por separado.
+
+
+7. SEGUNDA PRUEBA: EVITAR NOTIFICACIONES DUPLICADAS
+
+Después de que funcione el primer envío, comprobaremos la idempotencia de Mensajería.
+
+Conservaré el JSON del aviso ya aceptado y su clave original. Podemos obtener sus valores desde nuestra base mediante esta consulta, sustituyendo el UUID por el aviso concreto que revisamos:
+
+SELECT json_build_object(
+    'origen', origen,
+    'asunto', asunto,
+    'cuerpo', mensaje,
+    'destinatario', destinatario,
+    'clave_idempotencia', clave_idempotencia
+) AS solicitud_original
+FROM notificacion
+WHERE id = 'UUID-DEL-AVISO-REVISADO';
+
+En Postman repetiremos la solicitud al endpoint del grupo 7 con esos mismos cinco valores, Content-Type: application/json y la clave API configurada de forma privada en X-API-Key. No cambiaremos el cuerpo, el destinatario ni la clave de idempotencia.
+
+El resultado esperado es HTTP 200, deduplicated=true y el mismo id_mensaje del primer envío. El grupo 7 verificará que la repetición no creó otro mensaje ni otro correo.
+
+Esta repetición manual comprueba la deduplicación de Mensajería. No registra otro cobro y no actualiza automáticamente el seguimiento local de nuestro aviso, que ya estaba aceptado.
+
+También tenemos probado automáticamente que repetir el registro de un cobro con el mismo cuerpo, el mismo operador y el mismo encabezado Idempotency-Key recupera el comprobante sin generar otro aviso. Si repetimos esa validación manual, lo haremos reproduciendo exactamente la solicitud original de Colecturía en Postman. Pulsar otra vez el botón del frontend no sustituye esa comprobación.
+
+
+8. TERCERA PRUEBA: ERROR TEMPORAL Y RECUPERACIÓN
+
+Esta prueba la coordinaremos después del envío básico y de la deduplicación, en una ventana de pruebas acordada por ambos grupos.
+
+El grupo 7 nos indicará cómo provocar temporalmente una respuesta 503 en el entorno de prueba y después restablecer el servicio. Nosotros registraremos otro pago de validación acordado y revisaremos que:
+
+- El cobro y su comprobante permanezcan registrados.
+- La obligación permanezca pagada.
+- El aviso pase a REINTENTO.
+- Se conserven la misma clave y el mismo contenido.
+- Al recuperar el servicio, el siguiente intento pueda pasar a ACEPTADA.
+- El grupo 7 registre un solo mensaje lógico y confirme el correo correspondiente.
+
+Nuestra configuración predeterminada permite hasta cinco intentos. La primera espera tras un fallo temporal es de 30 segundos; después aumenta progresivamente, con un límite configurado. Si se alcanza el máximo, el aviso pasa a AGOTADA y requiere revisión para reprogramarlo conservando su clave original.
+
+No volveremos a registrar el pago como forma de resolver un problema del correo.

@@ -77,6 +77,7 @@ class CajaPostgresIT {
         if (!isolatedVerified || actor == null || otro == null) return;
         jdbc.update("DELETE FROM evento_auditoria WHERE usuario_id IN (?,?)", actor, otro);
         jdbc.update("DELETE FROM solicitud_cobro WHERE usuario_id IN (?,?)", actor, otro);
+        jdbc.update("DELETE FROM notificacion WHERE persona_id=?", persona);
         jdbc.update("DELETE FROM detalle_cobro WHERE cobro_id IN (SELECT c.id FROM cobro c JOIN turno_caja t ON t.id=c.turno_caja_id WHERE t.abierto_por IN (?,?))", actor, otro);
         jdbc.update("DELETE FROM cobro WHERE turno_caja_id IN (SELECT id FROM turno_caja WHERE abierto_por IN (?,?))", actor, otro);
         jdbc.update("DELETE FROM obligacion WHERE persona_id=?", persona);
