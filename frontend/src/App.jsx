@@ -32,6 +32,7 @@ import MiEstadoCuenta from './Miembro/MiEstadoCuenta';
 import MisComprobantes from './Miembro/MisComprobantes';
 
 
+import GenerarMensualidad from './Colector/GenerarMensualidad';
 // ROLES AUTORIZADOS
 
 const ROLES_CAJA = [
@@ -144,6 +145,11 @@ export default function App() {
                 <Route
                     path="/caja/cobro"
                     element={<Cobros />}
+                />
+
+                <Route
+                    path="/caja/mensualidades"
+                    element={<GenerarMensualidad />}
                 />
 
                 <Route

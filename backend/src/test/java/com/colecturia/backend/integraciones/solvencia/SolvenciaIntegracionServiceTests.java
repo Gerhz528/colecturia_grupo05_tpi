@@ -116,4 +116,154 @@ class SolvenciaIntegracionServiceTests {
         assertThatThrownBy(() -> service.consultarSolvencia("MP22009", null))
                 .isInstanceOf(DataAccessResourceFailureException.class);
     }
+
+    @Test
+    void registroPersonasEstudianteSolvente() {
+
+        when(jdbc.queryForList(anyString(), eq(personaId)))
+                .thenReturn(List.of());
+
+        var respuesta = service.consultarParaRegistroPersonas(
+                "MP22009",
+                "ESTUDIANTE",
+                "EMISION"
+        );
+
+        assertThat(respuesta.solvente()).isTrue();
+
+        assertThat(respuesta.totalDeuda())
+                .isEqualByComparingTo("0.00");
+
+        assertThat(respuesta.rubros()).isEmpty();
+    }
+
+    @Test
+    void registroPersonasEstudianteInsolvente() {
+
+        when(jdbc.queryForList(anyString(), eq(personaId)))
+                .thenReturn(List.of(
+                        Map.of(
+                                "arancel_nombre", "Mensualidad",
+                                "monto", new BigDecimal("25.00"),
+                                "estado", "PENDIENTE"
+                        )
+                ));
+
+        var respuesta = service.consultarParaRegistroPersonas(
+                "MP22009",
+                "ESTUDIANTE",
+                "RENOVACION"
+        );
+
+        assertThat(respuesta.solvente()).isFalse();
+
+        assertThat(respuesta.totalDeuda())
+                .isEqualByComparingTo("25.00");
+
+        assertThat(respuesta.rubros()).hasSize(1);
+
+        assertThat(respuesta.rubros().get(0).concepto())
+                .isEqualTo("MENSUALIDAD");
+    }
+
+    @Test
+    void registroPersonasRechazaCalidadIncorrecta() {
+
+        assertThatThrownBy(() ->
+                service.consultarParaRegistroPersonas(
+                        "MP22009",
+                        "DOCENTE",
+                        "EMISION"
+                ))
+                .isInstanceOf(CobroException.class)
+                .satisfies(ex ->
+                        assertThat(((CobroException) ex).getStatus())
+                                .isEqualTo(HttpStatus.BAD_REQUEST)
+                );
+
+        verifyNoInteractions(jdbc);
+    }
+
+    @Test
+    void registroPersonasRechazaRolInvalido() {
+
+        assertThatThrownBy(() ->
+                service.consultarParaRegistroPersonas(
+                        "MP22009",
+                        "COLECTOR",
+                        "EMISION"
+                ))
+                .isInstanceOf(CobroException.class)
+                .satisfies(ex ->
+                        assertThat(((CobroException) ex).getStatus())
+                                .isEqualTo(HttpStatus.BAD_REQUEST)
+                );
+
+        verifyNoInteractions(jdbc);
+    }
+
+    @Test
+    void registroPersonasRechazaTramiteInvalido() {
+
+        assertThatThrownBy(() ->
+                service.consultarParaRegistroPersonas(
+                        "MP22009",
+                        "ESTUDIANTE",
+                        "DESCONOCIDO"
+                ))
+                .isInstanceOf(CobroException.class)
+                .satisfies(ex ->
+                        assertThat(((CobroException) ex).getStatus())
+                                .isEqualTo(HttpStatus.BAD_REQUEST)
+                );
+
+        verifyNoInteractions(jdbc);
+    }
+
+    @Test
+    void registroPersonasRechazaPersonaInexistente() {
+
+        when(resolver.resolver("NO-EXISTE"))
+                .thenThrow(
+                        CobroException.notFound(
+                                "Persona no encontrada."
+                        )
+                );
+
+        assertThatThrownBy(() ->
+                service.consultarParaRegistroPersonas(
+                        "NO-EXISTE",
+                        "ESTUDIANTE",
+                        "EMISION"
+                ))
+                .isInstanceOf(CobroException.class)
+                .satisfies(ex ->
+                        assertThat(((CobroException) ex).getStatus())
+                                .isEqualTo(HttpStatus.NOT_FOUND)
+                );
+
+        verifyNoInteractions(jdbc);
+    }
+
+    @Test
+    void registroPersonasNoConcedeSolvenciaSiFallaBD() {
+
+        when(jdbc.queryForList(anyString(), eq(personaId)))
+                .thenThrow(
+                        new DataAccessResourceFailureException(
+                                "Base de datos no disponible"
+                        )
+                );
+
+        assertThatThrownBy(() ->
+                service.consultarParaRegistroPersonas(
+                        "MP22009",
+                        "ESTUDIANTE",
+                        "EMISION"
+                ))
+                .isInstanceOf(
+                        DataAccessResourceFailureException.class
+                );
+    }
+
 }

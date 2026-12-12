@@ -14,20 +14,21 @@ public class RegistroPersonasClient {
 
     private final RestClient cliente;
     private final String url;
-    private final String apiKey;
+    private final String token;
 
     public RegistroPersonasClient(
             @Value("${colecturia.integraciones.registro-personas.url:}")
             String url,
 
             @Value("${colecturia.integraciones.registro-personas.clave-externa:}")
-            String apiKey) {
+            String token) {
 
         this.url = url;
-        this.apiKey = apiKey;
+        this.token = token;
 
         HttpClient httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(5))
+                .followRedirects(HttpClient.Redirect.NEVER)
                 .build();
 
         JdkClientHttpRequestFactory factory =
@@ -43,7 +44,13 @@ public class RegistroPersonasClient {
     public PersonaExternaDto consultarPersona(
             String identificador) {
 
-        if (url.isBlank() || apiKey.isBlank()) {
+        if (identificador == null || identificador.isBlank()) {
+            throw new IllegalArgumentException(
+                    "El identificador es obligatorio"
+            );
+        }
+
+        if (url.isBlank() || token.isBlank()) {
             throw new IllegalStateException(
                     "Integracion con Registro de Personas no configurada"
             );
@@ -57,7 +64,7 @@ public class RegistroPersonasClient {
 
         PersonaExternaDto persona = cliente.get()
                 .uri(url, identificador)
-                .header("X-API-Key", apiKey)
+                .headers(headers -> headers.setBearerAuth(token))
                 .accept(MediaType.APPLICATION_JSON)
                 .retrieve()
                 .body(PersonaExternaDto.class);

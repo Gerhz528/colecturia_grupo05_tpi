@@ -81,7 +81,7 @@ export default function InicioMiembro() {
         <section className="grid gap-3 sm:grid-cols-3">
 
           {[
-            ['/mi-cuenta', 'Mi estado de cuenta'],
+            ['/mi-cuenta', 'Estado de cuentas pendientes'],
             ['/mis-comprobantes', 'Mis comprobantes'],
             ['/verificar-qr/consulta', 'Verificar QR']
           ].map(([ruta, nombre]) => (

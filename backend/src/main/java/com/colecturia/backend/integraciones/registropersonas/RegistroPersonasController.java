@@ -1,11 +1,10 @@
 package com.colecturia.backend.integraciones.registropersonas;
 
-import org.springframework.beans.factory.annotation.Value;
+import com.colecturia.backend.exception.CobroException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.Map;
 
 @RestController
@@ -13,57 +12,49 @@ import java.util.Map;
 public class RegistroPersonasController {
 
     private final VerificacionPagoCarnetService servicio;
-    private final String apiKey;
 
     public RegistroPersonasController(
-            VerificacionPagoCarnetService servicio,
-            @Value("${colecturia.integraciones.registro-personas.api-key:}")
-            String apiKey) {
+            VerificacionPagoCarnetService servicio) {
 
         this.servicio = servicio;
-        this.apiKey = apiKey;
     }
 
     @GetMapping("/pago-carnet")
-    public ResponseEntity<?> verificarPagoCarnet(
-            @RequestHeader(value = "X-API-Key", required = false)
-            String claveRecibida,
+    public ResponseEntity<Map<String, Object>> verificarPagoCarnet(
 
-            @RequestParam String carnet,
-            @RequestParam String referencia) {
+            @RequestParam("carnet")
+            String carnet,
 
-        if (apiKey.isBlank()) {
-            return ResponseEntity.status(503).body(Map.of(
-                    "mensaje", "Integracion no disponible"
-            ));
+            @RequestParam("referencia")
+            String referencia) {
+
+        if (carnet.isBlank()) {
+            throw CobroException.invalid(
+                    "carnet",
+                    "El carnet es obligatorio"
+            );
         }
 
-        if (claveRecibida == null ||
-                !MessageDigest.isEqual(
-                        apiKey.getBytes(StandardCharsets.UTF_8),
-                        claveRecibida.getBytes(StandardCharsets.UTF_8))) {
-
-            return ResponseEntity.status(401).body(Map.of(
-                    "mensaje", "API Key invalida"
-            ));
+        if (referencia.isBlank()) {
+            throw CobroException.invalid(
+                    "referencia",
+                    "La referencia es obligatoria"
+            );
         }
 
-        if (carnet.isBlank() || referencia.isBlank()) {
-            return ResponseEntity.badRequest().body(Map.of(
-                    "mensaje", "Carnet y referencia requeridos"
-            ));
-        }
+        String carnetNormalizado = carnet.trim();
+        String referenciaNormalizada = referencia.trim();
 
         boolean pagado = servicio.verificarPago(
-                carnet.trim(),
-                referencia.trim()
+                carnetNormalizado,
+                referenciaNormalizada
         );
 
         return ResponseEntity.ok()
-                .header("Cache-Control", "no-store")
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .body(Map.of(
-                        "carnet", carnet.trim(),
-                        "referencia", referencia.trim(),
+                        "carnet", carnetNormalizado,
+                        "referencia", referenciaNormalizada,
                         "pagado", pagado
                 ));
     }

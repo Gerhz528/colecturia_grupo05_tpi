@@ -17,12 +17,13 @@ const rutas = [
   ['/inicio', 'Panel principal', TODOS],
   ['/colector/consultar', 'Consultar cuenta titular', CAJA],
   ['/caja/cobro', 'Registrar cobro y abrir caja', CAJA],
+  ['/caja/mensualidades', 'Generar mensualidades', CAJA],
   ['/caja/comprobantes', 'Consultar comprobantes', CAJA],
   ['/caja/cierre', 'Cierre y arqueo de caja', CAJA],
   ['/admin/catalogo', 'Catálogo de aranceles', CAJA],
   ['/caja/anulaciones', 'Anulaciones de cobros', ['COLECTOR_GENERAL']],
   ['/admin/reportes', 'Reportes de recaudación', ['COLECTOR_GENERAL']],
-  ['/mi-cuenta', 'Mi estado de cuenta', ['ESTUDIANTE', 'DOCENTE']],
+  ['/mi-cuenta', 'Estado de cuenta pendientes', ['ESTUDIANTE', 'DOCENTE']],
   ['/mis-comprobantes', 'Mis comprobantes', ['ESTUDIANTE', 'DOCENTE']],
   ['/verificar-qr/consulta', 'Verificar QR público', TODOS]
 ];

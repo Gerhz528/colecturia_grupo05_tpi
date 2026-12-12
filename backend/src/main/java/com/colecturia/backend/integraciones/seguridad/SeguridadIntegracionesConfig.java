@@ -37,6 +37,8 @@ public class SeguridadIntegracionesConfig {
     public static final String HEADER_API_KEY = "X-API-Key";
     public static final String ROLE_BIBLIOTECA = "INTEGRACION_BIBLIOTECA";
     public static final String ROLE_REGISTRO_PERSONAS = "INTEGRACION_REGISTRO_PERSONAS";
+    public static final String ROLE_REGISTRO_PERSONAS_BEARER =
+            "INTEGRACION_REGISTRO_PERSONAS_BEARER";
 
     @Value("${integraciones.biblioteca.api-key:${BIBLIOTECA_API_KEY:}}")
     private String bibliotecaApiKey;
@@ -49,23 +51,50 @@ public class SeguridadIntegracionesConfig {
     public SecurityFilterChain integracionesFilterChain(HttpSecurity http, ObjectMapper objectMapper) throws Exception {
         ApiKeyIntegracionFilter apiKeyFilter = new ApiKeyIntegracionFilter(bibliotecaApiKey, registroPersonasApiKey);
         http
-                .securityMatcher("/api/v1/integraciones/**")
+                .securityMatcher(
+                        "/api/v1/integraciones/**",
+                        "/api/v1/solvencia"
+                )
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
                 .addFilterBefore(apiKeyFilter, AuthorizationFilter.class)
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.GET, "/api/v1/integraciones/solvencia/**")
-                        .hasAnyRole(ROLE_BIBLIOTECA, ROLE_REGISTRO_PERSONAS)
-                        .requestMatchers(HttpMethod.POST, "/api/v1/integraciones/biblioteca/**")
+
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/solvencia"
+                        )
+                        .hasRole(ROLE_REGISTRO_PERSONAS_BEARER)
+
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/integraciones/solvencia/**"
+                        )
+                        .hasAnyRole(
+                                ROLE_BIBLIOTECA,
+                                ROLE_REGISTRO_PERSONAS
+                        )
+
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/integraciones/registro-personas/pago-carnet"
+                        )
+                        .hasRole(ROLE_REGISTRO_PERSONAS_BEARER)
+
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/v1/integraciones/biblioteca/**"
+                        )
                         .hasRole(ROLE_BIBLIOTECA)
+
                         .anyRequest().denyAll()
                 )
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((request, response, authException) ->
                                 escribirErrorJson(response, objectMapper, HttpServletResponse.SC_UNAUTHORIZED,
-                                        "ERR_AUTENTICACION_REQUERIDA", "API Key invalida o ausente.",
+                                        "ERR_AUTENTICACION_REQUERIDA", "Credencial de servicio invalida o ausente.",
                                         request.getRequestURI()))
                         .accessDeniedHandler((request, response, accessDeniedException) ->
                                 escribirErrorJson(response, objectMapper, HttpServletResponse.SC_FORBIDDEN,
@@ -102,21 +131,66 @@ public class SeguridadIntegracionesConfig {
         }
 
         @Override
-        protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
-                FilterChain filterChain) throws ServletException, IOException {
+        protected void doFilterInternal(
+                HttpServletRequest request,
+                HttpServletResponse response,
+                FilterChain filterChain
+        ) throws ServletException, IOException {
+
             String key = request.getHeader(HEADER_API_KEY);
-            if (key != null && !key.isBlank()) {
-                String trimmedKey = key.trim();
-                if (coincide(trimmedKey, bibliotecaApiKey)) {
-                    autenticar("integracion-biblioteca", ROLE_BIBLIOTECA);
-                } else if (coincide(trimmedKey, registroPersonasApiKey)) {
-                    autenticar("integracion-registro-personas", ROLE_REGISTRO_PERSONAS);
-                } else {
-                    SecurityContextHolder.clearContext();
-                }
-            } else {
-                SecurityContextHolder.clearContext();
+
+            String authorization =
+                    request.getHeader(HttpHeaders.AUTHORIZATION);
+
+            SecurityContextHolder.clearContext();
+
+            // No aceptar dos mecanismos simultaneamente.
+            if (key != null && authorization != null) {
+                filterChain.doFilter(request, response);
+                return;
             }
+
+            // Autenticacion Bearer de Registro de Personas.
+            if (authorization != null) {
+
+                if (authorization.regionMatches(
+                        true, 0, "Bearer ", 0, 7)) {
+
+                    String token =
+                            authorization.substring(7).trim();
+
+                    if (coincide(token, registroPersonasApiKey)) {
+
+                        autenticar(
+                                "integracion-registro-personas",
+                                ROLE_REGISTRO_PERSONAS_BEARER
+                        );
+                    }
+                }
+
+                // Autenticacion X-API-Key existente.
+            } else if (key != null && !key.isBlank()) {
+
+                String trimmedKey = key.trim();
+
+                if (coincide(trimmedKey, bibliotecaApiKey)) {
+
+                    autenticar(
+                            "integracion-biblioteca",
+                            ROLE_BIBLIOTECA
+                    );
+
+                } else if (coincide(
+                        trimmedKey,
+                        registroPersonasApiKey)) {
+
+                    autenticar(
+                            "integracion-registro-personas",
+                            ROLE_REGISTRO_PERSONAS
+                    );
+                }
+            }
+
             filterChain.doFilter(request, response);
         }
 

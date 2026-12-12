@@ -49,17 +49,16 @@ class GeneracionMensualidadServiceTests {
         when(registroPersonas.consultarPersona("EST-001"))
                 .thenReturn(new PersonaExternaDto(
                         "EST-001",
-                        "PRUEBA001",
-                        "Estudiante de prueba",
+                        "ACTIVO",
+                        mensualidad,
                         "ESTUDIANTE",
-                        true,
-                        mensualidad
+                        new BigDecimal("8.5")
                 ));
 
         when(jdbc.queryForList(
                 anyString(),
                 eq(UUID.class),
-                eq("PRUEBA001")
+                eq("EST-001")
         )).thenReturn(List.of(personaId));
     }
 
@@ -223,7 +222,7 @@ class GeneracionMensualidadServiceTests {
         when(jdbc.queryForList(
                 anyString(),
                 eq(UUID.class),
-                eq("PRUEBA001")
+                eq("EST-001")
         )).thenReturn(List.of());
 
         assertThrows(
@@ -250,4 +249,72 @@ class GeneracionMensualidadServiceTests {
 
         verifyNoInteractions(jdbc, registroPersonas);
     }
+
+    @Test
+    void noGenerarObligacionConMensualidadCero() {
+
+        simularEstudiante(BigDecimal.ZERO);
+
+        when(jdbc.query(
+                anyString(),
+                ArgumentMatchers.<RowMapper<
+                        GeneracionMensualidadService.MensualidadResultado>>any(),
+                eq(personaId),
+                eq(referencia)
+        )).thenReturn(List.of());
+
+        var respuesta = servicio.generarMensualidad(
+                "EST-001",
+                periodo,
+                vencimiento
+        );
+
+        assertFalse(respuesta.creada());
+
+        assertNull(respuesta.obligacionId());
+
+        assertEquals(
+                new BigDecimal("0.00"),
+                respuesta.monto()
+        );
+
+        assertEquals(
+                "SIN_CUOTA",
+                respuesta.estado()
+        );
+
+        verify(jdbc, never()).query(
+                anyString(),
+                ArgumentMatchers.<RowMapper<
+                        GeneracionMensualidadService.MensualidadResultado>>any(),
+                eq(personaId),
+                any(UUID.class),
+                any(BigDecimal.class),
+                any(LocalDate.class),
+                eq(referencia)
+        );
+    }
+
+    @Test
+    void noGenerarObligacionSiRegistroPersonasNoDisponible() {
+
+        when(registroPersonas.consultarPersona("EST-001"))
+                .thenThrow(
+                        new org.springframework.web.client.ResourceAccessException(
+                                "Registro de Personas no disponible"
+                        )
+                );
+
+        assertThrows(
+                org.springframework.web.client.ResourceAccessException.class,
+                () -> servicio.generarMensualidad(
+                        "EST-001",
+                        periodo,
+                        vencimiento
+                )
+        );
+
+        verifyNoInteractions(jdbc);
+    }
+
 }

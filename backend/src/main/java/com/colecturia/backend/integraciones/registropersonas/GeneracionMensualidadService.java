@@ -38,13 +38,8 @@ public class GeneracionMensualidadService {
         PersonaExternaDto persona =
                 registroPersonas.consultarPersona(identificador);
 
-        if (!"ESTUDIANTE".equals(persona.calidad())) {
-            throw new IllegalStateException(
-                    "La persona no es estudiante"
-            );
-        }
 
-        UUID personaId = buscarPersona(persona.carnet());
+        UUID personaId = buscarPersona(persona.identificador());
 
         String referencia = "MENSUALIDAD:" + periodo;
 
@@ -55,11 +50,21 @@ public class GeneracionMensualidadService {
             return existente;
         }
 
-        BigDecimal monto = persona.mensualidad();
+        BigDecimal monto = persona.cuotaMensual();
 
-        if (monto == null || monto.signum() <= 0) {
+        if (monto == null || monto.signum() < 0) {
             throw new IllegalStateException(
-                    "No existe una mensualidad positiva que cobrar"
+                    "Valor de mensualidad invalido"
+            );
+        }
+
+        if (monto.signum() == 0) {
+            return new MensualidadResultado(
+                    null,
+                    BigDecimal.ZERO.setScale(2),
+                    "SIN_CUOTA",
+                    referencia,
+                    false
             );
         }
 

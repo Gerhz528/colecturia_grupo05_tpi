@@ -31,7 +31,7 @@ export default function MiEstadoCuenta() {
   return (
       <div className="space-y-6">
 
-        <Panel titulo="Mi Estado de Cuenta">
+        <Panel titulo="Estado de cuenta pendiente">
 
           <div className="flex flex-wrap items-center justify-between gap-4">
 

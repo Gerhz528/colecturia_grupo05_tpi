@@ -31,20 +31,33 @@ public class RegistroPersonasService {
 
         if (persona == null) {
             throw new IllegalStateException(
-                    "Persona no encontrada"
+                    "Registro de Personas devolvio una respuesta vacia"
             );
         }
 
-        if (!codigo.equals(persona.identificador())
-                && !codigo.equalsIgnoreCase(persona.carnet())) {
+        if (!codigo.equals(persona.identificador())) {
             throw new IllegalStateException(
                     "El identificador recibido no coincide"
             );
         }
 
-        if (!persona.activo()) {
+        if (!"ACTIVO".equals(persona.estado())) {
             throw new IllegalStateException(
-                    "La persona se encuentra inactiva"
+                    "La persona no se encuentra activa"
+            );
+        }
+
+        if (!"ESTUDIANTE".equals(persona.calidad())) {
+            throw new IllegalStateException(
+                    "La persona no tiene calidad de estudiante"
+            );
+        }
+
+        if (persona.cuotaMensual() == null ||
+                persona.cuotaMensual().signum() < 0) {
+
+            throw new IllegalStateException(
+                    "Valor de mensualidad invalido"
             );
         }
 
@@ -54,25 +67,7 @@ public class RegistroPersonasService {
     public BigDecimal consultarMensualidad(
             String identificador) {
 
-        PersonaExternaDto persona =
-                consultarPersona(identificador);
-
-        if (!"ESTUDIANTE".equals(persona.calidad())) {
-            throw new IllegalStateException(
-                    "La persona no tiene calidad de estudiante"
-            );
-        }
-
-        BigDecimal mensualidad = persona.mensualidad();
-
-        if (mensualidad == null ||
-                mensualidad.signum() < 0) {
-
-            throw new IllegalStateException(
-                    "Valor de mensualidad invalido"
-            );
-        }
-
-        return mensualidad;
+        return consultarPersona(identificador)
+                .cuotaMensual();
     }
 }

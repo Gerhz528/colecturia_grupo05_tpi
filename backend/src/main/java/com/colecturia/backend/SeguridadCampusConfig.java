@@ -181,6 +181,18 @@ public class SeguridadCampusConfig {
                                 "/api/v1/integraciones/registro-personas/pago-carnet"
                         ).permitAll()
 
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/mensualidades/cuota/*"
+                        )
+                        .hasAnyRole("COLECTOR", "COLECTOR_GENERAL")
+
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/v1/mensualidades/generar"
+                        )
+                        .hasAnyRole("COLECTOR", "COLECTOR_GENERAL")
+
                         // DENEGAR CUALQUIER ENDPOINT NO AUTORIZADO
                         .anyRequest().denyAll()
                 )
