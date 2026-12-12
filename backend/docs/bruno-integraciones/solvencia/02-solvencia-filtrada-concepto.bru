@@ -1,0 +1,25 @@
+meta {
+  name: Solvencia filtrada por concepto
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/v1/integraciones/solvencia/{{identificador}}?concepto=MATRICULA
+  body: none
+  auth: none
+}
+
+params:query {
+  concepto: MATRICULA
+}
+
+headers {
+  X-API-Key: {{bibliotecaApiKey}}
+}
+
+tests {
+  test("Status 200", function() {
+    expect(res.getStatus()).to.equal(200);
+  });
+}

@@ -1,0 +1,25 @@
+meta {
+  name: Solvencia Registro de Personas (multi-concepto)
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/v1/integraciones/solvencia/{{identificador}}?concepto=MATRICULA,MENSUALIDAD,MULTA_BIBLIOTECA
+  body: none
+  auth: none
+}
+
+params:query {
+  concepto: MATRICULA,MENSUALIDAD,MULTA_BIBLIOTECA
+}
+
+headers {
+  X-API-Key: {{registroPersonasApiKey}}
+}
+
+tests {
+  test("Status 200", function() {
+    expect(res.getStatus()).to.equal(200);
+  });
+}

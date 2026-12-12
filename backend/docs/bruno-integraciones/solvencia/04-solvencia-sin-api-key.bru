@@ -1,0 +1,17 @@
+meta {
+  name: Solvencia sin API Key (401)
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/api/v1/integraciones/solvencia/{{identificador}}
+  body: none
+  auth: none
+}
+
+tests {
+  test("Status 401", function() {
+    expect(res.getStatus()).to.equal(401);
+  });
+}
