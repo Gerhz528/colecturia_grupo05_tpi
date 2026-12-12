@@ -158,19 +158,47 @@ class MultaServiceTests {
         assertThat(res.multa().fine_id()).isEqualTo(existenteId);
     }
 
+
     @Test
     void fallaSiNoExisteTarifaVigente() {
-        RegistroMultaRequest req = new RegistroMultaRequest("MP22009", "DOCENTE", 2, "LOAN-002");
-        when(jdbc.queryForList(anyString(), eq("BIBLIOTECA:key-2"), eq("BIBLIOTECA:LOAN-002")))
-                .thenReturn(List.of());
-        when(jdbc.queryForList(anyString(), eq("Multa de biblioteca")))
-                .thenReturn(List.of(Map.of("id", arancelId)));
-        when(jdbc.queryForList(anyString(), eq(arancelId), any(LocalDate.class), any(LocalDate.class), eq("DOCENTE")))
-                .thenReturn(List.of());
 
-        assertThatThrownBy(() -> service.registrarMulta(req, "key-2"))
+        RegistroMultaRequest req =
+                new RegistroMultaRequest(
+                        "MP22009",
+                        "ESTUDIANTE",
+                        2,
+                        "LOAN-002"
+                );
+
+        when(jdbc.queryForList(
+                anyString(),
+                eq("BIBLIOTECA:key-2"),
+                eq("BIBLIOTECA:LOAN-002")
+        )).thenReturn(List.of());
+
+        when(jdbc.queryForList(
+                anyString(),
+                eq("Multa de biblioteca")
+        )).thenReturn(
+                List.of(Map.of("id", arancelId))
+        );
+
+        when(jdbc.queryForList(
+                anyString(),
+                eq(arancelId),
+                any(LocalDate.class),
+                any(LocalDate.class),
+                eq("ESTUDIANTE")
+        )).thenReturn(List.of());
+
+        assertThatThrownBy(
+                () -> service.registrarMulta(req, "key-2")
+        )
                 .isInstanceOf(CobroException.class)
-                .satisfies(ex -> assertThat(((CobroException) ex).getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
+                .satisfies(ex ->
+                        assertThat(((CobroException) ex).getStatus())
+                                .isEqualTo(HttpStatus.NOT_FOUND)
+                );
     }
 
     private static String huellaEsperada(String identificador, String calidad, int dias, String referencia) {
@@ -184,4 +212,68 @@ class MultaServiceTests {
             throw new IllegalStateException(ex);
         }
     }
+
+    @Test
+    void rechazaCalidadIncorrecta() {
+
+        RegistroMultaRequest req =
+                new RegistroMultaRequest(
+                        "MP22009",
+                        "DOCENTE",
+                        3,
+                        "LOAN-003"
+                );
+
+        when(jdbc.queryForList(
+                anyString(),
+                eq("BIBLIOTECA:key-3"),
+                eq("BIBLIOTECA:LOAN-003")
+        )).thenReturn(List.of());
+
+        assertThatThrownBy(
+                () -> service.registrarMulta(req, "key-3")
+        )
+                .isInstanceOf(CobroException.class)
+                .satisfies(ex ->
+                        assertThat(((CobroException) ex).getStatus())
+                                .isEqualTo(HttpStatus.BAD_REQUEST)
+                );
+    }
+
+    @Test
+    void rechazaTitularInactivo() {
+
+        RegistroMultaRequest req =
+                new RegistroMultaRequest(
+                        "MP22009",
+                        "ESTUDIANTE",
+                        3,
+                        "LOAN-004"
+                );
+
+        when(resolver.resolver("MP22009"))
+                .thenReturn(new PersonaResuelta(
+                        personaId,
+                        "MP22009",
+                        "ESTUDIANTE",
+                        false
+                ));
+
+        when(jdbc.queryForList(
+                anyString(),
+                eq("BIBLIOTECA:key-4"),
+                eq("BIBLIOTECA:LOAN-004")
+        )).thenReturn(List.of());
+
+        assertThatThrownBy(
+                () -> service.registrarMulta(req, "key-4")
+        )
+                .isInstanceOf(CobroException.class)
+                .satisfies(ex ->
+                        assertThat(((CobroException) ex).getStatus())
+                                .isEqualTo(HttpStatus.CONFLICT)
+                );
+    }
+
+
 }

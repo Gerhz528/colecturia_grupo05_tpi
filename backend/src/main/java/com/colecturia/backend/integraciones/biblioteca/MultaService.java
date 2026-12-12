@@ -64,6 +64,21 @@ public class MultaService {
 
         var persona = identificadorResolver.resolver(identificador);
 
+        if (!persona.activo()) {
+            throw CobroException.conflict(
+                    "El titular se encuentra inactivo."
+            );
+        }
+
+        if (persona.calidad() == null ||
+                !calidad.equalsIgnoreCase(persona.calidad().trim())) {
+
+            throw CobroException.invalid(
+                    "calidad",
+                    "La calidad enviada no coincide con la registrada en Colecturia."
+            );
+        }
+
         List<Map<String, Object>> aranceles = jdbc.queryForList("""
                 SELECT id FROM arancel
                 WHERE lower(btrim(nombre)) = lower(?) AND activo = TRUE
@@ -90,6 +105,15 @@ public class MultaService {
         UUID tarifaId = extraerUuid(tarifas.get(0).get("id"));
         BigDecimal tarifaMonto = extraerMonto(tarifas.get(0).get("monto"));
         BigDecimal montoTotal = tarifaMonto.multiply(BigDecimal.valueOf(diasRetraso)).setScale(2, RoundingMode.HALF_UP);
+
+        if (montoTotal.signum() <= 0 ||
+                montoTotal.compareTo(
+                        new BigDecimal("99999999.99")) > 0) {
+
+            throw CobroException.conflict(
+                    "El monto calculado de la multa no es valido."
+            );
+        }
 
         UUID fineId = UUID.randomUUID();
         int insertados = jdbc.update("""
